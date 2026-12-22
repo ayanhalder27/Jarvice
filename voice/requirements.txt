@@ -4,3 +4,5 @@ sounddevice==0.5.6
 aec-audio-processing==1.0.1
 pywhispercpp==1.5.1
 sherpa-onnx==1.12.40
+pydantic==2.14.4
+llama-cpp-python @ https://github.com/abetlen/llama-cpp-python/releases/download/v0.3.19/llama_cpp_python-0.3.19-cp312-cp312-win_amd64.whl#sha256=1843b30d90e35296dbd9bd0b2b753b42f0fafa6aec6d2b1c0fff352f801bc89b

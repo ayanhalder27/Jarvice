@@ -1,0 +1,31 @@
+utterance,action,target
+Bring up Notepad for me,open,notepad
+Could you launch the text editor?,open,notepad
+I need a blank Notepad window,open,notepad
+Switch me back to Notepad,open,notepad
+Pull up File Explorer,open,explorer
+Let me see the documents folder,open,explorer
+Can you bring Explorer to the front?,open,explorer
+Take me to the local catalog,open,catalog
+I'd like to browse the catalog,open,catalog
+Bring the catalog back into view,open,catalog
+Look up Harbor Inventory for me,find,Harbor Inventory
+Could you pick the Harbor Schedule entry?,find,Harbor Schedule
+Show the record called Orchard Maintenance,find,Orchard Maintenance
+Which one is Orchard Map? Select it,find,Orchard Map
+Bring up Furnace Inspection in the catalog,find,Furnace Inspection
+Switch the selection to Lantern Checklist,find,Lantern Checklist
+I meant Lantern Stock instead,find,Lantern Stock
+Please locate catalog entry CAT-104,find,Harbor Inventory
+Go with Orchard Map instead of that one,find,Orchard Map
+Highlight the Harbor Notes file,document,Harbor Notes
+Point out Lantern Receipt in my documents,document,Lantern Receipt
+Choose Orchard Checklist from the folder,document,Orchard Checklist
+Put the Harbor Inventory title in Notepad,transfer,Harbor Inventory
+Can you transfer the name of Orchard Maintenance to my draft?,transfer,Orchard Maintenance
+Write the title of Lantern Stock into the text editor,transfer,Lantern Stock
+Copy the Furnace Inspection heading over to Notepad,transfer,Furnace Inspection
+List all the Harbor records,search,Harbor
+Show me both Lantern entries,search,Lantern
+Hit the target when it pops up,react,reaction
+Please click on the new target as soon as it's visible,react,reaction

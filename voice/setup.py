@@ -12,6 +12,9 @@ from . import MODELS
 WHISPER = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 FILES = {
+    "Qwen3-1.7B-Q4_K_M.gguf": (
+        "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/",
+        "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897"),
     "ggml-tiny.en.bin": (WHISPER, "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f"),
     "ggml-base.en.bin": (WHISPER, "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"),
     "silero_vad.onnx": (SHERPA + "asr-models/", "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"),

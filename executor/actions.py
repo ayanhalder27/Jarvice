@@ -96,11 +96,35 @@ class Executor:
             return
         value = editor.iface_value
         if action == "type":
-            if value.CurrentValue or value.CurrentIsReadOnly or not editor.has_keyboard_focus():
+            if (editor.element_info.element.CurrentIsPassword or value.CurrentValue
+                    or value.CurrentIsReadOnly or not editor.has_keyboard_focus()):
                 raise Stopped("Expected a focused, empty, writable draft")
             self.windows.check(task, "notepad")
             value.SetValue(label)
         self.guard.wait(task, lambda: value.CurrentValue == label)
+
+    def replace_draft(self, task, before, text):
+        if not before or len(text) >= len(before) or (text and not text.isprintable()):
+            raise Stopped("Invalid edit")
+        editor = self.lookup(task, lambda: self.windows.native(
+            task, "notepad", "Document", {"Text editor"}))
+        if editor.element_info.element.CurrentIsPassword or not editor.has_keyboard_focus():
+            raise Stopped("Expected a focused draft")
+        value = editor.iface_value
+        if value.CurrentIsReadOnly or value.CurrentValue != before:
+            raise Stopped("The draft has changed")
+        self.windows.check(task, "notepad")
+        value.SetValue(text)
+        self.guard.wait(task, lambda: value.CurrentValue == text)
+        self.windows.check(task, "notepad")
+
+    def results(self, task):
+        self.windows.check(task, "catalog")
+        titles = tuple(self.windows.page.locator("#results span").all_text_contents())
+        if not titles or len(set(titles)) != len(titles) or any(t not in RECORDS for t in titles):
+            raise Stopped("Unexpected or ambiguous catalog results")
+        self.windows.check(task, "catalog")
+        return titles
 
     def explorer(self, task, action, label):
         item = self.lookup(task, lambda: self.windows.native(
@@ -139,7 +163,8 @@ class Executor:
         self.windows.check(task, "catalog")
         # Resolve and act on the same DOM node. No global keystrokes or pointer input.
         node.evaluate("""(el, [action, value]) => {
-            if (!el.isConnected || !document.hasFocus() || el.disabled)
+            if (!el.isConnected || !document.hasFocus() || el.disabled ||
+                el.type === 'password' || document.activeElement?.type === 'password')
                 throw Error('Stale or unfocused catalog');
             if (action === 'type') {
                 el.value = value;

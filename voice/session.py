@@ -10,18 +10,20 @@ from playwright.sync_api import Error as BrowserError
 
 from executor.guard import Stopped
 from executor.windows import Windows
-from .commands import Dialogue, parse, prepare
+from .commands import Dialogue, prepare
+from reasoning.router import Router
 from .speech import Recognizer, Speaker, windows_speech
 
 
 class Session:
-    def __init__(self, audio, size="tiny", windows_voice=False):
+    def __init__(self, audio, size="tiny", windows_voice=False, shortcuts=None):
         self.audio = audio
         self.guard = audio.guard
         self.recognizer = Recognizer(size)
         self.speaker = Speaker(windows_voice)
         self.windows = Windows(self.guard)
         self.dialogue = Dialogue(self.windows)
+        self.router = Router(shortcuts)
         self.preview = None
         self.synthesis = ThreadPoolExecutor(max_workers=1, initializer=pythoncom.CoInitialize)
         self.rendering = None
@@ -46,6 +48,7 @@ class Session:
     def handle(self, task, final, pcm):
         if not self.audio.active(task):
             return
+        self.windows.check_sensitive_focus()
         if not pcm:
             self.dialogue.pending = None
             print("No speech detected.", flush=True)
@@ -64,9 +67,11 @@ class Session:
         print("Heard:", text, flush=True)
         labels = self.preview[1] if self.preview and self.preview[0] == task else ()
         self.preview = None
-        intent = parse(text, labels)
         try:
-            reply = self.dialogue.respond(task, intent)
+            request = self.router.route(text, lambda: self.guard.check(task), prepared=labels,
+                                        draft=self.dialogue.draft, results=self.dialogue.results)
+            self.guard.check(task)
+            reply = self.dialogue.respond(task, request, self.router.question)
         except (LookupError, TimeoutError, ValueError, OSError, BrowserError, Stopped) as error:
             self.guard.check(task)
             print("Stopped:", error, flush=True)
@@ -96,5 +101,9 @@ class Session:
                         continue
                 raise RuntimeError("Audio stream or stop listener ended")
         finally:
+            self.router.worker.close()
+            self.dialogue.pending = self.dialogue.draft = None
+            self.dialogue.results = self.router.choices = ()
+            self.preview = None
             self.windows.close()
             self.synthesis.shutdown(wait=False, cancel_futures=True)

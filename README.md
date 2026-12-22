@@ -1,5 +1,47 @@
 # Jarvis
 
+## Phase 4 local reasoning
+
+Start the voice session from PowerShell and hold **F8** to speak. Release it to submit a command. **F12** or physical input cancels active work, including local inference.
+
+```powershell
+& '.benchmark-work/python/python.exe' -m voice
+```
+
+Known commands and saved shortcuts run through rules. For flexible wording, Jarvis identifies approved targets and offers Qwen a matching action or a clarification. If multiple records match, Jarvis asks which one you meant. A new session clears the conversation, search results, remembered draft text and pending confirmations.
+
+| Try saying | What happens |
+| --- | --- |
+| “Search for Harbor” followed by “Use the second one” | Jarvis checks the visible result order again and selects Harbor Schedule. |
+| “Select Lantern” | Jarvis asks you to choose Lantern Checklist or Lantern Stock. |
+| “Type Please remember to bring the blue folder to the meeting tomorrow” | Say “Confirm” to write to a blank draft. |
+| “Make it shorter” | Hear a proposed edit. Say “Confirm” to replace the previously verified draft only if its contents still match. |
+| “Clear my draft” | Say “Confirm” to clear the matching session text. |
+
+Write approvals expire after 30 seconds or an intervening turn. Password fields pause automation. Page text is treated as data. The approved actions exclude external sending, file deletion and arbitrary shell commands.
+
+The first flexible request loads Qwen3 1.7B Q4_K_M in a separate llama.cpp process. It uses two CPU threads, a 2,048-token context and non-thinking mode. The controller owns task IDs, validates commands with Pydantic and rechecks the target before dispatch. Shortening sends the verified draft to the local worker as text. Its output is always a proposal.
+
+### Save a preference or shortcut
+
+Explicit saves go to `.benchmark-work/jarvis.sqlite3`. Each command below saves one setting and exits. Start a new session and say “Shortcut morning report” to run the example.
+
+```powershell
+& '.benchmark-work/python/python.exe' -m voice --remember model tiny
+& '.benchmark-work/python/python.exe' -m voice --remember voice kokoro
+& '.benchmark-work/python/python.exe' -m voice --save-shortcut "morning report" "find Harbor Inventory"
+```
+
+Supported preferences are model `tiny` or `base` and voice `kokoro` or `windows`. Only known workflows that leave the draft untouched can be saved. Use the setup instructions below on a fresh checkout.
+
+### Repeat the routing checks
+
+```powershell
+& '.benchmark-work/python/python.exe' -m reasoning.verify
+```
+
+The [30-case routing report](benchmark/results/reasoning.csv) compares exact actions and targets on text requests. Timing includes the worker's first model load. Verification also exercises invalid commands, ambiguity, password focus, saved settings, session isolation and a local rewrite. Use `--development` to rerun the separate development set.
+
 ## Phase 3 voice control
 
 Run this command from the project root in PowerShell. This checkout has the dependencies and models in `.benchmark-work`.

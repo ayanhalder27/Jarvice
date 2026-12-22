@@ -1,0 +1,31 @@
+utterance,expected_action,expected_target,action,target,route,correct,elapsed_ms
+Bring up Notepad for me,open,notepad,open,notepad,rules,True,0.3
+Could you launch the text editor?,open,notepad,open,notepad,rules,True,0.1
+I need a blank Notepad window,open,notepad,open,notepad,qwen,True,8691.9
+Switch me back to Notepad,open,notepad,open,notepad,qwen,True,420.6
+Pull up File Explorer,open,explorer,open,explorer,rules,True,0.2
+Let me see the documents folder,open,explorer,open,explorer,qwen,True,809.5
+Can you bring Explorer to the front?,open,explorer,open,explorer,qwen,True,487.7
+Take me to the local catalog,open,catalog,open,catalog,qwen,True,700.1
+I'd like to browse the catalog,open,catalog,open,catalog,qwen,True,568.7
+Bring the catalog back into view,open,catalog,open,catalog,qwen,True,452.1
+Look up Harbor Inventory for me,find,Harbor Inventory,find,Harbor Inventory,rules,True,0.3
+Could you pick the Harbor Schedule entry?,find,Harbor Schedule,find,Harbor Schedule,qwen,True,840.4
+Show the record called Orchard Maintenance,find,Orchard Maintenance,find,Orchard Maintenance,rules,True,0.1
+Which one is Orchard Map? Select it,find,Orchard Map,find,Orchard Map,qwen,True,775.0
+Bring up Furnace Inspection in the catalog,find,Furnace Inspection,find,Furnace Inspection,qwen,True,1071.3
+Switch the selection to Lantern Checklist,find,Lantern Checklist,find,Lantern Checklist,qwen,True,991.6
+I meant Lantern Stock instead,find,Lantern Stock,find,Lantern Stock,rules,True,0.1
+Please locate catalog entry CAT-104,find,Harbor Inventory,find,Harbor Inventory,rules,True,0.1
+Go with Orchard Map instead of that one,find,Orchard Map,find,Orchard Map,qwen,True,896.9
+Highlight the Harbor Notes file,document,Harbor Notes,document,Harbor Notes,rules,True,0.3
+Point out Lantern Receipt in my documents,document,Lantern Receipt,document,Lantern Receipt,qwen,True,1182.9
+Choose Orchard Checklist from the folder,document,Orchard Checklist,document,Orchard Checklist,rules,True,0.1
+Put the Harbor Inventory title in Notepad,transfer,Harbor Inventory,transfer,Harbor Inventory,rules,True,0.3
+Can you transfer the name of Orchard Maintenance to my draft?,transfer,Orchard Maintenance,transfer,Orchard Maintenance,rules,True,0.1
+Write the title of Lantern Stock into the text editor,transfer,Lantern Stock,transfer,Lantern Stock,rules,True,0.1
+Copy the Furnace Inspection heading over to Notepad,transfer,Furnace Inspection,transfer,Furnace Inspection,rules,True,0.1
+List all the Harbor records,search,Harbor,search,Harbor,rules,True,0.2
+Show me both Lantern entries,search,Lantern,search,Lantern,rules,True,0.1
+Hit the target when it pops up,react,reaction,react,reaction,rules,True,0.2
+Please click on the new target as soon as it's visible,react,reaction,react,reaction,rules,True,0.1

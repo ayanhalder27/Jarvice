@@ -10,6 +10,8 @@ import win32gui
 import win32process
 from playwright.sync_api import sync_playwright
 from pywinauto import Desktop
+from pywinauto.uia_defines import IUIA
+from comtypes import COMError
 
 from .guard import Stopped
 
@@ -69,18 +71,29 @@ class Windows:
     def bind(self, app, hwnd):
         self.windows[app] = hwnd, win32process.GetWindowThreadProcessId(hwnd)[1]
 
+    def check_sensitive_focus(self):
+        try:
+            focused = IUIA().iuia.GetFocusedElement()
+            if focused and focused.CurrentIsPassword:
+                self.guard.stop("Password field focused")
+                raise Stopped("Password field focused")
+        except COMError as error:
+            raise Stopped("Cannot establish focused control") from error
+
     def check(self, task, app, foreground=True):
         hwnd, pid = self.windows[app]
         if not self.matches(hwnd, app) or win32process.GetWindowThreadProcessId(hwnd)[1] != pid:
             raise Stopped("Window or active tab changed")
         if app in PAGES and (self.pages[app].is_closed() or self.pages[app].url != PAGES[app]):
             raise Stopped("Catalog navigation changed")
+        self.check_sensitive_focus()
         self.guard.check(task, hwnd if foreground else None)
         return hwnd
 
     def open(self, task, app):
         if app in self.windows:
             raise ValueError("Window already opened")
+        self.check_sensitive_focus()
         self.guard.check(task)
         if app in PAGES:
             if not self.playwright:

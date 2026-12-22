@@ -1,0 +1,31 @@
+utterance,expected_action,expected_target,action,target,route,correct,elapsed_ms
+Can you get Notepad ready for me?,open,notepad,open,notepad,qwen,True,9249.6
+Please switch to the text editor,open,notepad,open,notepad,rules,True,0.2
+Start up Notepad so I can take notes,open,notepad,open,notepad,rules,True,0.1
+I'd like to see my documents folder,open,explorer,open,explorer,qwen,True,1387.1
+Focus the file manager please,open,explorer,open,explorer,rules,True,0.2
+Can you open the Explorer window again?,open,explorer,open,explorer,rules,True,0.1
+Let me browse the local catalog,open,catalog,open,catalog,qwen,True,632.9
+Could you pull up the catalog now?,open,catalog,open,catalog,rules,True,0.2
+Would you look up the Lantern Checklist entry?,find,Lantern Checklist,find,Lantern Checklist,rules,True,0.3
+Show me the inventory record called Harbor Inventory,find,Harbor Inventory,find,Harbor Inventory,rules,True,0.1
+The entry I want is Furnace Inspection,find,Furnace Inspection,find,Furnace Inspection,qwen,True,874.9
+Choose CAT-211 from the catalog,find,Orchard Map,find,Orchard Map,rules,True,0.1
+Move the selection over to Orchard Maintenance,find,Orchard Maintenance,find,Orchard Maintenance,qwen,True,725.4
+Please highlight Lantern Stock in the catalog,find,Lantern Stock,find,Lantern Stock,rules,True,0.1
+Let's go with Harbor Schedule,find,Harbor Schedule,find,Harbor Schedule,qwen,True,924.5
+Could you get me the details for Orchard Map?,find,Orchard Map,find,Orchard Map,qwen,True,838.6
+Locate the record with ID CAT-302,find,Furnace Inspection,find,Furnace Inspection,rules,True,0.2
+Pick Harbor Notes from the documents folder,document,Harbor Notes,document,Harbor Notes,qwen,True,931.4
+Select the file named Orchard Checklist,document,Orchard Checklist,document,Orchard Checklist,rules,True,0.1
+Highlight Lantern Receipt for me in File Explorer,document,Lantern Receipt,document,Lantern Receipt,rules,True,0.1
+Would you put the title of Orchard Map into my draft?,transfer,Orchard Map,transfer,Orchard Map,rules,True,0.3
+I need you to copy the Harbor Schedule title to Notepad,transfer,Harbor Schedule,transfer,Harbor Schedule,qwen,True,1263.0
+Please paste the Lantern Checklist title in the text editor,transfer,Lantern Checklist,transfer,Lantern Checklist,rules,True,0.1
+Transfer the name of the CAT-104 entry into Notepad,transfer,Harbor Inventory,transfer,Harbor Inventory,rules,True,0.1
+Display all Orchard results,search,Orchard,search,Orchard,rules,True,0.2
+I'd like a list of the Lantern records,search,Lantern,search,Lantern,qwen,True,976.4
+Search the catalog for Harbor entries,search,Harbor,search,Harbor,rules,True,0.1
+Tap the target once you see it,react,reaction,react,reaction,rules,True,0.2
+Click that target the moment it shows up,react,reaction,react,reaction,rules,True,0.1
+Can you press the visible target for me?,react,reaction,react,reaction,rules,True,0.1
