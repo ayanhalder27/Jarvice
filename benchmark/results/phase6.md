@@ -4,7 +4,9 @@
 
 ## Build
 
-The frozen offline kit ID is `c6f40a3dc715582d01bc`. The SHA-256 digest of its manifest is `c6f40a3dc715582d01bc56d31dcb378962d6c1733ce2fff0d96d91fe1777a678`. The manifest covers 6,108 payload files plus the installer launcher and offline guide. It includes CPython 3.12.10, 36 pinned distributions, the application, fixtures and model files. The model origins and checksums are in the kit's `payload/models.json`. The kit stays on the evaluation PC outside Git.
+The frozen offline kit ID is `113b8b78cf47f78090b0`. The SHA-256 digest of its manifest is `113b8b78cf47f78090b01e439598d47ba1134dc8e40e345f3de769ebd37d7855`. The manifest covers 6,108 payload files plus the installer launcher and offline guide. It includes CPython 3.12.10, 36 pinned distributions, the application, fixtures and model files. The model origins and checksums are in the kit's `payload/models.json`. The kit stays on the evaluation PC outside Git.
+
+The earlier kit `c6f40a3dc715582d01bc` and its empty comparison session remain separate. No camera observations have been copied across builds.
 
 ## Inference with the software audio clock
 
@@ -19,13 +21,31 @@ Keep two threads as the default until live audio is measured. The small sequenti
 
 ## Interruption and workflow checks
 
-- [100 simulated interruptions](phase6-takeover.csv) blocked every pending browser click. Fifty injected a stop condition and fifty changed the simulated foreground handle. There were no new selections. These trials cannot establish physical F12 p95.
+- The final kit passed all 20 automated tests using its own embedded Python. Coverage includes the single pending turn, stale worker replies, the read-only intent cache, stop-only recognition retries, visual targeting and installer upgrade, rollback, tamper detection and uninstall with small temporary payloads.
+- [100 simulated interruptions on the final kit](phase6-takeover-final.csv) blocked every pending browser click. Fifty injected a stop condition and fifty changed the simulated foreground handle. There were no new selections. These trials cannot establish physical F12 p95.
 - The six-workflow rehearsal used recorded commands and in-memory Windows speech. React, Find, Transfer and Redirect used the local Edge fixtures. The Notepad editor, desktop focus and confirmations were simulated. Redirect interrupted the initial search and selected only CAT-309.
-- All 19 automated tests passed. They include stale task and worker rejection, newest-turn scheduling, read-only cache behavior, OCR and permission checks, installer lifecycle tests with small temporary payloads, and rejection of incomplete release evidence.
+- The [first voice interruption replay](phase6-interruptions.csv) blocked stale playback and actions in 20/20 trials. The recognizer heard 19/20 stop requests correctly. One was heard as “It's cop.” For short, otherwise unrecognized interruptions, the revised recognizer tries a stop-specific vocabulary. Only a stop intent can replace the original result. The [repeat replay](phase6-interruptions-retest.csv) recognized 20/20 with a software PCM cutoff p95 of 209.81 ms. This is speech onset to silencing the simulated output, not physical hotkey latency. The error was intermittent, so the repeat does not establish a general accuracy improvement.
+- The [frozen kit replay](phase6-interruptions-final.csv) recognized all 20 stops. The software cutoff p95 was 229.81 ms. No stale actions occurred and all stale replies were blocked. The second transcription takes place after cancellation, so it cannot speed up playback cutoff.
 
 ## Mixed run
 
 An early attempt ran model benchmarking concurrently with browser work. The catalog lookup timed out and the model controller attempted to close a still-running process. The follow-up changed the shutdown path, bounded the query lookup and separated the inference comparison from the mixed workload. The failed attempt is excluded from the subsequent run.
+
+The [30-minute development run](phase6-mixed.json) completed 181 verified catalog commands and 90 simulated stops with zero missed stops. It alternated layouts, delayed controls and OCR in headless Edge using Tiny and Windows speech. The [stage breakdown](phase6-stages.csv) is for that run. All times start after the recorded command is available. The playback rows include completed replies only.
+
+| Stage | Median ms | p95 ms |
+| --- | ---: | ---: |
+| Turn queue | 0.009 | 0.025 |
+| Recognition | 808.54 | 1,195.28 |
+| Rule routing | 0.083 | 0.133 |
+| Dispatch and verification | 764.18 | 1,092.25 |
+| Windows voice rendering | 56.11 | 144.79 |
+| Playback queue | 4.18 | 9.51 |
+| Simulated playback | 2,480.32 | 2,639.24 |
+
+Command submission to queued reply took 2,583.2 ms at p95. The first visual lookup accounted for the sole turn above five seconds. It took 7,552.8 ms overall, including 6,742.1 ms in dispatch and verification. The sampled controller peak was 317.3 MiB, excluding Edge and other processes. Available system memory fell to 194 MiB. System page input reached 7,887.1 pages per second at p95. These machine-wide counters include unrelated activity and package assembly.
+
+The software clock missed 4,862 of 180,004 scheduled ticks (2.70%). Device dropouts were not measured. The run preceded the final speech retry, used a headless browser and did not exercise a live microphone or measure physical takeover.
 
 ## Outstanding release gates
 

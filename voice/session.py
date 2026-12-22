@@ -76,7 +76,7 @@ class Session:
             return not self.audio.active(task) or (not final and not self.audio.events.empty())
 
         start = time.perf_counter()
-        text = self.recognizer.decode(pcm, cancelled)
+        text = self.recognizer.decode(pcm, cancelled, interrupted=final and self.audio.interruption == task)
         self.timings.since(task, "recognition" if final else "partial", start)
         self.guard.check(task)
         if self.overlay and text:

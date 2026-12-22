@@ -80,7 +80,9 @@ def verify(output=ROOT / "benchmark/results/voice-interruptions.csv"):
     audio.guard.thread = threading.current_thread()
     for number in range(1, 21):
         cutoff, pcm, actions = trial(audio, reply, stop, number)
-        text = recognizer.decode(pcm)
+        if audio.interruption != audio.guard.generation:
+            raise AssertionError("Interruption did not replace a playing reply")
+        text = recognizer.decode(pcm, interrupted=True)
         action = parse(text).action
         print(number, cutoff, text, flush=True)
         results.append([number, cutoff, action, actions, "pass", "pass"])

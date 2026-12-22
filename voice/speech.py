@@ -8,6 +8,9 @@ from pywhispercpp.model import Model
 
 from executor.actions import RECORDS
 from . import MODELS, RATE
+from .commands import parse
+
+VOCABULARY = "Notepad, Explorer, " + ", ".join(RECORDS) + "."
 
 
 def floats(pcm):
@@ -40,14 +43,27 @@ class Recognizer:
             raise FileNotFoundError("Install the speech models with python -m voice.setup")
         self.model = Model(str(model), n_threads=3, language="en", no_context=True,
                            print_progress=False, print_realtime=False,
-                           initial_prompt="Notepad, Explorer, " + ", ".join(RECORDS) + ".",
+                           initial_prompt=VOCABULARY,
                            redirect_whispercpp_logs_to=None)
 
-    def decode(self, pcm, cancelled=lambda: False):
+    def decode(self, pcm, cancelled=lambda: False, *, interrupted=False):
         if cancelled():
             return ""
-        segments = self.model.transcribe(floats(pcm), abort_callback=cancelled)
-        return "" if cancelled() else " ".join(s.text.strip() for s in segments).strip()
+        samples = floats(pcm)
+
+        def transcribe(prompt):
+            segments = self.model.transcribe(samples, abort_callback=cancelled, initial_prompt=prompt)
+            return " ".join(s.text.strip() for s in segments).strip()
+
+        text = transcribe(VOCABULARY)
+        # Barge-in has already silenced playback. Echo can mask a short stop.
+        # A second decode may cancel, but must never authorize an action.
+        if (interrupted and len(samples) <= 2 * RATE and not cancelled()
+                and parse(text).action == "unknown"):
+            retry = transcribe("Stop. Cancel.")
+            if parse(retry).action == "stop":
+                text = retry
+        return "" if cancelled() else text
 
 
 def windows_speech(text):

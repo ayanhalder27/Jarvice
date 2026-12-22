@@ -15,6 +15,7 @@ from reasoning.router import Router
 from reasoning.worker import Worker
 from voice import STATE
 from voice.audio import Audio, SILENCE
+from voice.speech import Recognizer, VOCABULARY
 from voice.timing import Timings
 from voice.trials import prepare_trial, scheduled
 from .audit import check_attestation, check_stops, check_trials
@@ -22,6 +23,22 @@ from .installer import inventory, manage, selection, verify
 
 
 class Scheduling(unittest.TestCase):
+    @patch("voice.speech.Model")
+    @patch("pathlib.Path.is_file", return_value=True)
+    def test_short_barge_in_retry_is_cancel_only(self, exists, model):
+        recognizer = Recognizer("tiny")
+        decode = model.return_value.transcribe
+        for second, expected in (("Stop.", "Stop."), ("Confirm.", "It's cop."),
+                                 ("Open Notepad.", "It's cop.")):
+            decode.side_effect = [[Mock(text="It's cop.")], [Mock(text=second)]]
+            self.assertEqual(recognizer.decode(SILENCE, interrupted=True), expected)
+        decode.side_effect = [[Mock(text="It's cop.")]]
+        self.assertEqual(recognizer.decode(SILENCE), "It's cop.")
+        self.assertEqual(decode.call_args.kwargs["initial_prompt"], VOCABULARY)
+        decode.side_effect = [[Mock(text="Find Harbor Inventory.")]]
+        self.assertEqual(recognizer.decode(SILENCE, interrupted=True), "Find Harbor Inventory.")
+        self.assertEqual(decode.call_count, 8)
+
     def test_cache_only_for_read_only_routes(self):
         router = Router()
         with patch.object(router.worker, "choose", return_value=0) as choose:

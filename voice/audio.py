@@ -32,6 +32,7 @@ class Audio:
         self.playing_since = None
         self.held = False
         self.capture = None
+        self.interruption = None
         self.reply = None
         self.vad = detector()
         self.echo = AudioProcessor(enable_aec=True, enable_ns=False, enable_agc=False)
@@ -51,8 +52,15 @@ class Audio:
             if self.held == down:
                 return
             if down:
-                self.guard.new_utterance()
+                self.begin_turn()
             self.held = down
+
+    def begin_turn(self):
+        # Called under the guard lock before the next output block is silenced.
+        talking = self.reply is not None and self.active(self.reply[0])
+        task = self.guard.new_utterance()
+        self.interruption = task if talking else None
+        return task
 
     def active(self, task):
         return self.guard.generation == task and not self.guard.reason
@@ -134,7 +142,7 @@ class Audio:
             with self.guard.lock:
                 if self.guard.reason or self.held:
                     return
-                self.capture = self.guard.new_utterance()
+                self.capture = self.begin_turn()
             self.buffer.extend(b"".join(self.pre_roll))
             self.pre_roll.clear()
         self.buffer.extend(clean)
