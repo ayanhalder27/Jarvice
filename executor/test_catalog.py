@@ -49,15 +49,53 @@ class CatalogTests(unittest.TestCase):
 
     def test_cache(self):
         self.page.goto(PAGES["catalog"])
+
         def lookup():
             return self.screen.browser(0, "catalog", "button", "Search")
+
         first = lookup()
         self.assertIs(first, lookup())
+        self.screen.windows.guard.view_epoch += 1
+        self.assertIsNot(first, lookup())
         self.page.evaluate("document.body.dataset.changed = 'true'")
         self.assertIsNot(first, lookup())
         self.page.reload()
         self.assertIsNotNone(lookup())
         self.assertEqual(self.screen.hits, 1)
+
+    def test_scrolled_visual_results(self):
+        self.page.set_viewport_size({"width": 800, "height": 320})
+        self.page.goto(PAGES["catalog"] + "&layout=moved&labels=visual")
+        self.search("Harbor")
+        self.executor.catalog(0, "invoke", "Harbor Inventory")
+        self.executor.catalog(0, "invoke", "Harbor Schedule")
+
+    def test_ambiguous_control(self):
+        self.page.goto(PAGES["catalog"])
+        self.search("Harbor")
+        self.executor.catalog(0, "find", "Harbor Schedule")
+        self.page.locator("#results button").last.evaluate("el => el.after(el.cloneNode(true))")
+        with self.assertRaisesRegex(Stopped, "Ambiguous"):
+            self.executor.catalog(0, "invoke", "Harbor Schedule")
+        self.assertIsNone(self.page.locator("#selection").get_attribute("data-record-id"))
+
+    def test_rename_before_dispatch(self):
+        self.page.goto(PAGES["catalog"])
+        self.search("Harbor")
+        self.executor.windows.highlight_browser.side_effect = lambda *_: self.page.locator(
+            "#results span").last.evaluate("el => el.textContent = 'Lantern Stock'")
+        with self.assertRaises(Stopped):
+            self.executor.catalog(0, "invoke", "Harbor Schedule")
+        self.assertIsNone(self.page.locator("#selection").get_attribute("data-record-id"))
+
+    def test_redraw_before_dispatch(self):
+        self.page.goto(PAGES["catalog"] + "&labels=visual")
+        self.search("Harbor Inventory")
+        self.executor.windows.highlight_browser.side_effect = lambda *_: self.page.locator(
+            "canvas").evaluate("el => el.getContext('2d').clearRect(0,0,324,44)")
+        with self.assertRaisesRegex(Stopped, "before dispatch"):
+            self.executor.catalog(0, "invoke", "Harbor Inventory")
+        self.assertIsNone(self.page.locator("#selection").get_attribute("data-record-id"))
 
     def test_visual(self):
         self.page.goto(PAGES["catalog"] + "&labels=visual")

@@ -112,9 +112,12 @@ class Session:
                         continue
                 raise RuntimeError("Audio stream or stop listener ended")
         finally:
-            self.router.worker.close()
-            self.dialogue.pending = self.dialogue.draft = None
-            self.dialogue.results = self.router.choices = ()
-            self.preview = None
-            self.windows.close()
-            self.synthesis.shutdown(wait=False, cancel_futures=True)
+            self.close()
+
+    def close(self):
+        self.router.worker.close()
+        self.dialogue.pending = self.dialogue.draft = None
+        self.dialogue.results = self.router.choices = ()
+        self.preview = None
+        self.windows.close()
+        self.synthesis.shutdown(wait=False, cancel_futures=True)

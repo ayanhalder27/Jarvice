@@ -28,6 +28,7 @@ def protect(widget):
             or not user.GetWindowDisplayAffinity(hwnd, ctypes.byref(affinity))
             or affinity.value != EXCLUDE_FROM_CAPTURE):
         raise RuntimeError("Windows capture exclusion unavailable")
+    return hwnd
 
 
 class Preview(QWidget):
@@ -35,7 +36,7 @@ class Preview(QWidget):
         super().__init__(None, FLAGS | Qt.WindowTransparentForInput)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
-        protect(self)
+        self.hwnd = protect(self)
 
     def paintEvent(self, event):
         painter = QPainter(self)

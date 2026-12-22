@@ -93,17 +93,29 @@ class Screen:
 
     def visual_label(self, task, button):
         # Only unnamed result controls on our own offline page qualify for capture.
-        scope = self.observe(task, "catalog")
+        self.windows.check(task, "catalog")
         page = self.windows.page
         if not button.evaluate("""el => el.matches('#results button') &&
                 !el.textContent.trim() && !el.getAttribute('aria-label') &&
-                !el.getAttribute('aria-labelledby') && !el.querySelector('input,textarea')"""):
+                !el.getAttribute('aria-labelledby') && el.childElementCount === 1 &&
+                el.firstElementChild.matches('canvas')"""):
             raise Stopped("Control is outside the approved visual fallback")
         if not button.is_visible() or not button.is_enabled():
             raise Stopped("Visual control unavailable")
-        surface = button.query_selector("canvas") or button
+        surface = button.query_selector("canvas")
+        # The screenshot clip is viewport-relative. Wait for the scroll event
+        # before recording the revision, including on short or scaled windows.
+        surface.scroll_into_view_if_needed(timeout=1500)
+        pixels = surface.evaluate("""async el => {
+            await new Promise(requestAnimationFrame);
+            const r = el.getBoundingClientRect();
+            if (r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth ||
+                el.width * el.height > 500000) return null;
+            return el.toDataURL();
+        }""")
+        scope = self.observe(task, "catalog")
         box = surface.bounding_box()
-        if not box or box["width"] * box["height"] > 500000:
+        if not pixels or not box or box["width"] * box["height"] > 500000:
             raise Stopped("Uncertain visual bounds")
         if not self.reader:
             from .vision import LabelReader
@@ -118,7 +130,7 @@ class Screen:
         if page.screenshot(clip=box, caret="initial", scale="css", timeout=1500) != image:
             raise Stopped("Visual label changed during recognition")
         self.windows.check(task, "catalog")
-        return label
+        return label, pixels
 
     def close(self):
         self.invalidate()

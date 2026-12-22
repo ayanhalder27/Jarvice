@@ -1,6 +1,6 @@
 # Jarvis
 
-## Optional voice overlay
+## Phase 5 screen awareness and optional voice overlay
 
 Run the voice session with a transcript, a target outline and a separate Stop button. Hold F8 to speak, press F12 to stop the current task or use Ctrl+C in the terminal to exit.
 
@@ -10,9 +10,19 @@ Run the voice session with a transcript, a target outline and a separate Stop bu
 
 The panel displays recognized speech. Windows must support capture exclusion for the overlay to start. Omit `--overlay` for the console-only session.
 
-The offline catalog uses browser controls first. For unnamed result buttons it reads a cropped label with local Tesseract and checks that the page and pixels stayed stable. Run `python -m voice.setup` after installing the voice requirements to fetch the English OCR model along with the voice models.
+The offline catalog uses browser controls first. For unnamed canvas results, Jarvis scrolls the label into view and reads a cropped image with local Tesseract. It checks the page and pixels during recognition and checks the canvas again at dispatch. A confirmed transfer reads the draft back from Notepad before reporting success. Run `python -m voice.setup` after installing the voice requirements to fetch the English OCR model along with the voice models.
 
-Run `python -m unittest -v executor.test_catalog` for offline Edge checks covering cache invalidation, moved and delayed controls, visual labels and a changing canvas. These tests simulate Windows focus and do not require desktop input.
+### Repeat the Phase 5 checks
+
+```powershell
+& '.benchmark-work/python/python.exe' -m unittest -v executor.test_catalog
+& '.benchmark-work/python/python.exe' -m voice.verify_visual
+& '.benchmark-work/python/python.exe' -m executor --verify
+```
+
+The first suite uses headless Edge with simulated Windows focus. The other two take desktop focus and leave scratch windows open. Leave the mouse and keyboard idle during each live run. F12 cancels.
+
+The visual suite briefly opens the default WASAPI stream with push-to-talk released. It tests the overlay against Windows UI Automation at three Edge scale factors without changing Windows display settings. It uses the recorded Find prompt, queues a Windows speech reply in memory, confirms a transfer to a scratch draft and activates Stop. See the [Phase 5 results](benchmark/results/phase5.md) for the observed timings and test limits.
 
 ## Phase 4 local reasoning
 

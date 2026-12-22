@@ -139,7 +139,7 @@ class Executor:
 
     def results(self, task):
         self.windows.check(task, "catalog")
-        titles = tuple(title for title, _ in self.records(task))
+        titles = tuple(title for title, _, _ in self.records(task))
         if not titles or len(set(titles)) != len(titles) or any(t not in RECORDS for t in titles):
             raise Stopped("Unexpected or ambiguous catalog results")
         self.windows.check(task, "catalog")
@@ -153,15 +153,16 @@ class Executor:
         rows = []
         for button in buttons:
             title = button.query_selector("span")
+            pixels = None
             if title:
                 name = title.inner_text()
                 if name not in RECORDS or button.inner_text() != f"{name} ({RECORDS[name]})":
                     raise Stopped("Unrecognized record")
             else:
-                name = self.windows.screen.visual_label(task, button)
+                name, pixels = self.windows.screen.visual_label(task, button)
             if name not in RECORDS:
                 raise Stopped("Unknown visual record")
-            rows.append((name, button))
+            rows.append((name, button, pixels))
         return rows
 
     def explorer(self, task, action, label):
@@ -190,11 +191,16 @@ class Executor:
             role = "button"
             name = "Search" if label == "Search" else "{} ({})".format(label, RECORDS[label])
 
+        pixels = None
+
         def resolve():
+            nonlocal pixels
             found = self.windows.screen.browser(task, "catalog", role, name)
             if found is None and label in RECORDS and role == "button":
-                matches = [node for title, node in self.records(task) if title == label]
-                return unique(matches)
+                match = unique([(node, image) for title, node, image in self.records(task)
+                                if title == label])
+                if match:
+                    found, pixels = match
             return found
 
         node = self.lookup(task, resolve)
@@ -202,6 +208,8 @@ class Executor:
             raise Stopped("Control is unavailable")
         if action == "find":
             return
+        if pixels:
+            node.scroll_into_view_if_needed(timeout=1500)
         self.windows.highlight_browser(task, "catalog", node, name)
         if action == "invoke" and label == "Search":
             query = page.locator("#query").input_value()
@@ -210,10 +218,21 @@ class Executor:
                 raise Stopped("Expected an approved, nonempty search")
         self.windows.check(task, "catalog")
         # Resolve and act on the same DOM node. No global keystrokes or pointer input.
-        node.evaluate("""(el, [action, value]) => {
+        applied = node.evaluate("""(el, [action, value, name, pixels]) => {
             if (!el.isConnected || !document.hasFocus() || el.disabled ||
                 el.type === 'password' || document.activeElement?.type === 'password')
-                throw Error('Stale or unfocused catalog');
+                return false;
+            if (action === 'type') {
+                if (!el.matches('#query[type=search]')) return false;
+            } else if (value === 'Search') {
+                if (!el.matches('#search-form button') || el.innerText !== name) return false;
+            } else {
+                if (!el.matches('#results button')) return false;
+                if (pixels) {
+                    const canvas = el.querySelector('canvas');
+                    if (!canvas || canvas.toDataURL() !== pixels) return false;
+                } else if (el.innerText !== name) return false;
+            }
             if (action === 'type') {
                 el.value = value;
                 el.dispatchEvent(new Event('input', {bubbles:true}));
@@ -222,7 +241,10 @@ class Executor:
             } else {
                 el.click();
             }
-        }""", [action, label])
+            return true;
+        }""", [action, label, name, pixels])
+        if not applied:
+            raise Stopped("Catalog control changed before dispatch")
         if action == "type":
             self.guard.wait(task, lambda: node.input_value() == label)
         elif action == "scroll":
