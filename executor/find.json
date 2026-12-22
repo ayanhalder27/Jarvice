@@ -1,0 +1,8 @@
+[
+  ["open", "catalog"],
+  ["type", "catalog", "Harbor Inventory"],
+  ["invoke", "catalog", "Search"],
+  ["find", "catalog", "Harbor Inventory"],
+  ["invoke", "catalog", "Harbor Inventory"],
+  ["wait", "catalog", "Harbor Inventory"]
+]

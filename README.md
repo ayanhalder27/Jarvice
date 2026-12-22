@@ -1,5 +1,30 @@
 # Jarvis
 
+## Phase 2 Windows executor
+
+Run an approved JSON workflow or the 20 live acceptance tasks from the project root. This checkout has a portable Python environment with the executor dependencies installed.
+
+```powershell
+& '.benchmark-work/python/python.exe' -m executor --run executor/find.json
+& '.benchmark-work/python/python.exe' -m executor --verify
+```
+
+On another PC, use Python 3.12 with `python -m pip install -r executor/requirements.txt`, then run `python -m executor --verify`. The live checks use Windows 11, English Notepad with the **Text editor** accessibility label, Explorer, and installed Microsoft Edge.
+
+The executor takes foreground focus. **Press F12 or provide physical mouse or keyboard input to stop.** Input cancels the remaining steps. Start a new run to resume. The executor uses Windows UI Automation and targeted browser controls, so it holds no keyboard keys. Each run creates its own draft and documents under `.benchmark-work/Jarvis-*`. Notepad and Explorer stay open for inspection. The offline Edge context closes at exit.
+
+Each JSON step specifies an action, an application, and an optional label or text value. Open each application once and use `focus` before returning to it. See [the catalog example](executor/find.json) and [the live tasks](executor/checks.py).
+
+| Application | Approved actions after opening |
+| --- | --- |
+| `notepad` | Find `Text editor`, type a single printable line into the empty draft, or wait for exact text. |
+| `explorer` | Find a dummy document by filename stem, invoke it to select it, or wait for its selection. |
+| `catalog` | Type a supported query, find or invoke Search or a record, scroll a result into view, or wait for the selected record ID by title. |
+
+The live suite verifies 20 tasks and separately switches focus from the resolved Notepad editor to Edge before a write. Both text fields must remain unchanged. A missing control gets one retry. A failed or uncertain write stops the run.
+
+## Phase 1 benchmark
+
 Phase 1 contains an offline Windows benchmark, fixed synthetic fixtures and audio prompts, and a camera-scored reporting harness. The five-run browser replay is recorded in the [baseline report](benchmark/results/phase1.md).
 
 ## Start a benchmark session

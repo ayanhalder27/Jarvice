@@ -1,0 +1,156 @@
+"""Only explicit operations on the local benchmark are dispatchable."""
+
+from .guard import Stopped
+from .windows import FILES, unique
+
+RECORDS = {
+    "Harbor Inventory": "CAT-104", "Harbor Schedule": "CAT-106",
+    "Orchard Maintenance": "CAT-208", "Orchard Map": "CAT-211",
+    "Furnace Inspection": "CAT-302", "Lantern Checklist": "CAT-309",
+    "Lantern Stock": "CAT-310",
+}
+DOCUMENTS = {p.stem: p.name for p in FILES.glob("*.txt")}
+APPS = {"notepad", "explorer", "catalog"}
+
+
+def validate(step):
+    if not isinstance(step, list) or not all(isinstance(x, str) for x in step):
+        raise ValueError("Expected a list of strings")
+    if len(step) not in (2, 3):
+        raise ValueError("Invalid action length")
+    action, app = step[:2]
+    if len(step) == 2:
+        if action in ("open", "focus") and app in APPS:
+            return
+    else:
+        label = step[2]
+        if app == "notepad":
+            if action == "find" and label == "Text editor":
+                return
+            if action in ("type", "wait") and len(label) <= 4096 and label.isprintable():
+                return
+        if app == "explorer" and label in DOCUMENTS and action in ("find", "invoke", "wait"):
+            return
+        if app == "catalog":
+            if action == "type" and label in {*RECORDS, "Harbor", "Orchard", "Lantern", "CAT-"}:
+                return
+            if action in ("find", "invoke") and label in {*RECORDS, "Search"}:
+                return
+            if action in ("wait", "scroll") and label in RECORDS:
+                return
+    raise ValueError("Unapproved action, application or target")
+
+
+class Executor:
+    def __init__(self, windows):
+        self.windows = windows
+        self.guard = windows.guard
+
+    def run(self, steps):
+        opened = set(self.windows.windows)
+        for step in steps:
+            validate(step)
+            action, app = step[:2]
+            if action == "open":
+                if app in opened:
+                    raise ValueError("Application already open")
+                opened.add(app)
+            elif app not in opened:
+                raise ValueError("Open the application before using it")
+        task = self.guard.begin()
+        for step in steps:
+            self.guard.check(task)
+            action, app = step[:2]
+            if action == "open":
+                self.windows.open(task, app)
+            elif action == "focus":
+                self.windows.focus(task, app)
+            elif app == "catalog":
+                self.catalog(task, action, step[2])
+            elif app == "explorer":
+                self.explorer(task, action, step[2])
+            else:
+                self.notepad(task, action, step[2])
+            self.windows.check(task, app)
+
+    def lookup(self, task, resolve):
+        for attempt in range(2):
+            self.guard.check(task)
+            control = resolve()
+            if control is not None:
+                return control
+            if attempt == 0:
+                self.guard.changed.clear()
+                self.guard.changed.wait(0.25)
+        raise LookupError("Control missing after one retry")
+
+    def notepad(self, task, action, label):
+        editor = self.lookup(task, lambda: self.windows.native(
+            task, "notepad", "Document", {"Text editor"}))
+        if action == "find":
+            return
+        value = editor.iface_value
+        if action == "type":
+            if value.CurrentValue or value.CurrentIsReadOnly or not editor.has_keyboard_focus():
+                raise Stopped("Expected a focused, empty, writable draft")
+            self.windows.check(task, "notepad")
+            value.SetValue(label)
+        self.guard.wait(task, lambda: value.CurrentValue == label)
+
+    def explorer(self, task, action, label):
+        item = self.lookup(task, lambda: self.windows.native(
+            task, "explorer", "ListItem", {label, DOCUMENTS[label]}))
+        if action == "find":
+            return
+        selection = item.iface_selection_item
+        if action == "invoke":
+            self.windows.check(task, "explorer")
+            selection.Select()
+        self.guard.wait(task, lambda: selection.CurrentIsSelected)
+
+    def catalog(self, task, action, label):
+        page = self.windows.page
+        self.windows.check(task, "catalog")
+        if action == "wait":
+            expected = RECORDS[label]
+            self.guard.wait(task, lambda: page.locator("#selection").get_attribute(
+                "data-record-id", timeout=500) == expected)
+            return
+        if action == "type":
+            locator = page.get_by_role("searchbox", name="Search catalog", exact=True)
+        else:
+            name = "Search" if label == "Search" else "{} ({})".format(label, RECORDS[label])
+            locator = page.get_by_role("button", name=name, exact=True)
+        node = self.lookup(task, lambda: unique(locator.element_handles()))
+        if not node.is_visible() or not node.is_enabled():
+            raise Stopped("Control is unavailable")
+        if action == "find":
+            return
+        if action == "invoke" and label == "Search":
+            query = page.locator("#query").input_value()
+            expected = [name for name in RECORDS if query in name or query in RECORDS[name]]
+            if not query or not expected:
+                raise Stopped("Expected an approved, nonempty search")
+        self.windows.check(task, "catalog")
+        # Resolve and act on the same DOM node. No global keystrokes or pointer input.
+        node.evaluate("""(el, [action, value]) => {
+            if (!el.isConnected || !document.hasFocus() || el.disabled)
+                throw Error('Stale or unfocused catalog');
+            if (action === 'type') {
+                el.value = value;
+                el.dispatchEvent(new Event('input', {bubbles:true}));
+            } else if (action === 'scroll') {
+                el.scrollIntoView({block:'center', behavior:'instant'});
+            } else {
+                el.click();
+            }
+        }""", [action, label])
+        if action == "type":
+            self.guard.wait(task, lambda: node.input_value() == label)
+        elif action == "scroll":
+            self.guard.wait(task, lambda: node.evaluate(
+                "el => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight"))
+        elif label == "Search":
+            self.guard.wait(task, lambda: page.locator("#results span").all_text_contents() == expected)
+        else:
+            self.catalog(task, "wait", label)
