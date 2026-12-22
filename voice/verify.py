@@ -1,8 +1,10 @@
 """Repeatable in-memory barge-in test with a delayed copy of the rendered reply."""
 
+import argparse
 import csv
 import threading
 from collections import deque
+from pathlib import Path
 from unittest.mock import Mock
 
 import numpy as np
@@ -16,6 +18,7 @@ from .speech import Recognizer, Speaker, floats, windows_speech
 
 
 def trial(audio, reply, stop, number):
+    previous_finals = audio.final_count
     delay = deque([SILENCE] * 5)
     start = 60 + (number * 7) % 41
     onset = start * 10 + np.argmax(np.abs(floats(stop)) >= 0.01) * 1000 / RATE
@@ -58,15 +61,15 @@ def trial(audio, reply, stop, number):
         raise AssertionError("Accepted a stale reply")
     events = []
     while not audio.events.empty():
-        turn, final, pcm = audio.events.get_nowait()
+        turn, final, pcm, _ = audio.events.get_nowait()
         if final:
             events.append((turn, pcm))
-    if len(events) != 1 or not audio.active(events[0][0]):
+    if audio.final_count != previous_finals + 1 or len(events) != 1 or not audio.active(events[0][0]):
         raise AssertionError("Missing or extra speech turn")
     return round(cutoff - onset, 2), events[0][1], windows.open.call_count
 
 
-def verify():
+def verify(output=ROOT / "benchmark/results/voice-interruptions.csv"):
     audio = Audio(hands_free=True)
     reply = Speaker().render("Selected Harbor Inventory.")
     stop = windows_speech("Stop.")
@@ -81,7 +84,8 @@ def verify():
         action = parse(text).action
         print(number, cutoff, text, flush=True)
         results.append([number, cutoff, action, actions, "pass", "pass"])
-    with (ROOT / "benchmark/results/voice-interruptions.csv").open("w", newline="", encoding="utf-8") as out:
+    output.parent.mkdir(exist_ok=True, parents=True)
+    with output.open("w", newline="", encoding="utf-8") as out:
         writer = csv.writer(out, lineterminator="\n")
         writer.writerow(["trial", "pcm_cutoff_ms", "recognized_intent", "stale_actions",
                          "stale_reply_blocked", "echo_check"])
@@ -93,4 +97,6 @@ def verify():
 
 
 if __name__ == "__main__":
-    verify()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=ROOT / "benchmark/results/voice-interruptions.csv")
+    verify(parser.parse_args().output)

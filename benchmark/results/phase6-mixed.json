@@ -1,0 +1,18 @@
+{
+  "mode": "headless PCM simulation",
+  "edge": "159.0.4402.72",
+  "seconds": 1800.03,
+  "commands": 181,
+  "simulated_stops": 90,
+  "missed_stops": 0,
+  "simulated_stop_ms_p95": 0.04,
+  "peak_controller_mib": 317.3,
+  "min_system_available_mib": 194.0,
+  "system_pages_in_per_sec_p95": 7887.1,
+  "ticks": 175142,
+  "missed_10ms_deadlines": 4862,
+  "device_dropouts": null,
+  "turn_ms_p95": 2583.2,
+  "turn_ms_max": 7552.8,
+  "turns_over_5s": 1
+}

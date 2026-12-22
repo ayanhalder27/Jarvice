@@ -1,0 +1,8 @@
+stage,count,median_ms,p95_ms,max_ms
+dispatch_verify,181,764.175,1092.251,6742.052
+playback,91,2480.324,2639.244,3260.482
+playback_queue,127,4.179,9.508,21.855
+recognition,181,808.544,1195.279,3190.393
+routing,181,0.083,0.133,1.3
+turn_queue,181,0.009,0.025,0.041
+windows_render,181,56.11,144.792,2296.196

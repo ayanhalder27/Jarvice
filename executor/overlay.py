@@ -37,6 +37,7 @@ class Preview(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.hwnd = protect(self)
+        self.pending = None
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -45,6 +46,10 @@ class Preview(QWidget):
         painter.drawRoundedRect(self.rect().adjusted(3, 3, -3, -3), 8, 8)
         painter.setPen(QPen(QColor("#42f5ca"), 3))
         painter.drawRoundedRect(self.rect().adjusted(3, 3, -3, -3), 8, 8)
+        if self.pending:
+            timings, task, started = self.pending
+            self.pending = None
+            timings.since(task, "outline_paint", started)
 
 
 class Panel(QWidget):
@@ -81,6 +86,8 @@ class Overlay:
         self.transcript = "Hold F8 to speak"
         self.status = "Ready"
         self.target = None
+        self.timings = None
+        self.shown = None
         self.panel = Panel()
         self.preview = Preview()
         self.stop = QPushButton("■   Stop    F12")
@@ -102,7 +109,7 @@ class Overlay:
         self.stop.show()
 
     def highlight(self, task, hwnd, rectangle, label):
-        self.target = task, hwnd, rectangle, label, time.monotonic() + 0.75, self.guard.view_epoch
+        self.target = task, hwnd, rectangle, label, time.perf_counter(), self.guard.view_epoch
 
     def refresh(self):
         target = self.target
@@ -113,9 +120,9 @@ class Overlay:
         x = area.center().x() - (width + 124) // 2
         default_panel = QRect(x, top, width + 124, 66)
         if target:
-            task, hwnd, rect, label, expiry, epoch = target
+            task, hwnd, rect, label, started, epoch = target
             if (task == self.guard.generation and not self.guard.reason and epoch == self.guard.view_epoch
-                    and time.monotonic() < expiry and win32gui.GetForegroundWindow() == hwnd):
+                    and time.perf_counter() - started < 0.75 and win32gui.GetForegroundWindow() == hwnd):
                 status = "Target  ·  " + label
                 left, y, right, bottom = rect
                 for screen in QApplication.screens():
@@ -126,6 +133,12 @@ class Overlay:
                     if screen.geometry().contains(x0, y0):
                         self.preview.setGeometry(x0 - 5, y0 - 5, round((right - left) / ratio) + 10,
                                                  round((bottom - y) / ratio) + 10)
+                        if self.shown is not target:
+                            self.shown = target
+                            timings = self.timings
+                            if timings and timings.enabled:
+                                self.preview.pending = timings, task, started
+                            self.preview.update()
                         self.preview.show()
                         if self.preview.geometry().intersects(default_panel):
                             top = area.top() + 16

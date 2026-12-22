@@ -4,10 +4,10 @@ import re
 import sqlite3
 from contextlib import closing
 
-from voice import ROOT
+from voice import STATE
 from .schema import Command
 
-DATABASE = ROOT / ".benchmark-work" / "jarvis.sqlite3"
+DATABASE = STATE / "jarvis.sqlite3"
 PREFERENCES = {"model": ("tiny", "base"), "voice": ("kokoro", "windows")}
 
 

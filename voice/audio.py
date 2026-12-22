@@ -1,7 +1,8 @@
 """Ten-millisecond duplex blocks. Speech recognition never runs in the audio callback."""
 
+import time
 from collections import deque
-from queue import SimpleQueue
+from queue import Empty, Full, Queue
 
 import sounddevice as sd
 from aec_audio_processing import AudioProcessor
@@ -9,6 +10,7 @@ from aec_audio_processing import AudioProcessor
 from executor.guard import Guard
 from . import FRAME, RATE
 from .speech import detector, floats
+from .timing import Timings
 
 BLOCK = FRAME * 2
 SILENCE = bytes(BLOCK)
@@ -23,7 +25,11 @@ class Audio:
     def __init__(self, hands_free=False):
         self.guard = Guard(talk_key=self.press)
         self.hands_free = hands_free
-        self.events = SimpleQueue()
+        self.events = Queue(maxsize=1)
+        self.final_count = 0
+        self.timings = Timings()
+        self.queued_reply = None
+        self.playing_since = None
         self.held = False
         self.capture = None
         self.reply = None
@@ -55,6 +61,8 @@ class Audio:
         with self.guard.lock:
             self.guard.check(task)
             self.reply = (task, memoryview(pcm))
+            self.queued_reply = time.perf_counter()
+            self.playing_since = None
 
     def output(self):
         with self.guard.lock:
@@ -64,7 +72,12 @@ class Audio:
             if not self.active(task):
                 self.reply = None
                 return SILENCE
+            if self.playing_since is None:
+                self.playing_since = time.perf_counter()
+                self.timings.add(task, "playback_queue", self.playing_since - self.queued_reply)
             self.reply = (task, pcm[BLOCK:]) if len(pcm) > BLOCK else None
+            if not self.reply:
+                self.timings.since(task, "playback", self.playing_since)
             return bytes(pcm[:BLOCK]).ljust(BLOCK, b"\0")
 
     def reset(self):
@@ -74,11 +87,25 @@ class Audio:
         self.partial_sent = self.voiced = False
         self.vad.reset()
 
+    def publish(self, final):
+        # The audio callback is the sole producer. Replace an unconsumed
+        # partial or obsolete turn without waiting for the recognizer.
+        if not self.active(self.capture):
+            return
+        if final:
+            self.final_count += 1
+        event = self.capture, final, bytes(self.buffer) if self.voiced else b"", time.perf_counter()
+        try:
+            self.events.put_nowait(event)
+        except Full:
+            try:
+                self.events.get_nowait()
+            except Empty:
+                pass  # The consumer won the race.
+            self.events.put_nowait(event)
+
     def finish(self):
-        if self.voiced and self.active(self.capture):
-            self.events.put((self.capture, True, bytes(self.buffer)))
-        elif self.active(self.capture):
-            self.events.put((self.capture, True, b""))
+        self.publish(True)
         self.reset()
 
     def feed(self, mic, reference):
@@ -117,7 +144,7 @@ class Audio:
             self.reset()
             return
         if self.voiced and not self.partial_sent and len(self.buffer) >= 2 * RATE * 2:
-            self.events.put((self.capture, False, bytes(self.buffer)))
+            self.publish(False)
             self.partial_sent = True
         if self.hands_free and not self.held and self.voiced and not self.vad.empty():
             self.finish()

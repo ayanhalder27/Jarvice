@@ -9,12 +9,19 @@ from pathlib import Path
 import win32gui
 import win32process
 from playwright.sync_api import sync_playwright
+
+# Avoid writing machine-specific COM wrappers into a verified installation.
+if os.environ.get("JARVIS_STATE"):
+    import comtypes.client
+    comtypes.client.gen_dir = None
+
 from pywinauto import Desktop
 from pywinauto.uia_defines import IUIA
 from comtypes import COMError
 
 from .guard import Stopped
 from .context import Screen
+from voice import STATE
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "benchmark/data/documents"
@@ -39,7 +46,7 @@ class Windows:
         self.screen = Screen(self)
         self.desktop = Desktop(backend="uia")
         self.tag = "Jarvis-" + uuid.uuid4().hex[:12]
-        self.folder = ROOT / ".benchmark-work" / self.tag
+        self.folder = STATE / self.tag
         self.folder.mkdir(parents=True)
         self.draft = self.folder / (self.tag + ".txt")
         self.draft.touch()
@@ -214,7 +221,8 @@ class Windows:
     def react(self, task):
         page = self.pages["reaction"]
         self.check(task, "reaction")
-        if page.locator("#arm").is_disabled():
+        automatic = self.urls["reaction"].endswith("&arm=auto")
+        if not automatic and page.locator("#arm").is_disabled():
             self.check(task, "reaction")
             page.reload()
             self.guard.check(task, self.windows["reaction"][0])
@@ -233,9 +241,10 @@ class Windows:
                 el.click();
             }""")
 
-        invoke(page.get_by_role("button", name="Arm target", exact=True))
+        if not automatic:
+            invoke(page.get_by_role("button", name="Arm target", exact=True))
         target = page.get_by_role("button", name="Target", exact=True)
-        self.guard.wait(task, target.is_visible)
+        self.guard.wait(task, target.is_visible, 15 if automatic else 5)
         target_id = target.get_attribute("id", timeout=500)
         invoke(target)
         self.guard.wait(task, lambda: page.locator("#reaction-status").inner_text() == "Clicked " + target_id)

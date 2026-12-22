@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+from contextlib import closing, contextmanager
 from ctypes import wintypes
 
 
@@ -60,3 +61,23 @@ class WindowsCounters:
             if self.memory_info(handle, ctypes.byref(counters), counters.size):
                 result[pid] = counters.working_set
         return result
+
+
+@contextmanager
+def memory():
+    """Sample controller memory and system-wide page input and free RAM."""
+    import win32pdh as pdh
+
+    query = pdh.OpenQuery()
+    try:
+        counters = [pdh.AddEnglishCounter(query, path) for path in
+                    (r"\Memory\Pages Input/sec", r"\Memory\Available MBytes")]
+        pdh.CollectQueryData(query)
+        with closing(WindowsCounters([])) as process:
+            def sample():
+                pdh.CollectQueryData(query)
+                rate, free = [pdh.GetFormattedCounterValue(c, pdh.PDH_FMT_DOUBLE)[1] for c in counters]
+                return round(process.working_sets()[os.getpid()] / 2**20, 1), round(rate, 1), free
+            yield sample
+    finally:
+        pdh.CloseQuery(query)

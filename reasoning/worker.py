@@ -45,19 +45,22 @@ def infer(model, request):
     return answer["choices"][0]["text"]
 
 
-def serve(pipe):
+def serve(pipe, threads):
     from llama_cpp import Llama
 
-    model = Llama(model_path=str(MODEL), n_ctx=2048, n_threads=2, n_threads_batch=2,
+    model = Llama(model_path=str(MODEL), n_ctx=2048, n_threads=threads, n_threads_batch=threads,
                   n_batch=128, n_gpu_layers=0, verbose=False)
     try:
         while True:
             request = json.loads(pipe.recv_bytes(8192))
+            start = time.perf_counter()
             try:
                 response = infer(model, request)
             except (ValueError, RuntimeError):
                 response = None
-            pipe.send_bytes(json.dumps(response).encode())
+            pipe.send_bytes(json.dumps({
+                "id": request["id"], "answer": response, "compute": time.perf_counter() - start,
+            }).encode())
     except (EOFError, BrokenPipeError):
         pass
     finally:
@@ -66,42 +69,62 @@ def serve(pipe):
 
 
 class Worker:
-    def __init__(self):
+    def __init__(self, threads=2):
+        if threads not in (2, 3):
+            raise ValueError("Use two or three inference threads")
+        self.threads = threads
+        self.sequence = 0
+        self.task = None
+        self.elapsed = self.compute = 0
         self.process = None
         self.pipe = None
 
-    def close(self):
+    def close(self, wait=True):
         if self.pipe is not None:
             self.pipe.close()
             self.pipe = None
         if self.process is not None:
             if self.process.is_alive():
                 self.process.terminate()
-            self.process.join(timeout=2)
+            self.process.join(timeout=2 if wait else 0)
+            if self.process.is_alive():
+                # Windows termination can be asynchronous under memory pressure.
+                # Retain ownership, but let direct commands proceed immediately.
+                return
             self.process.close()
             self.process = None
 
     def request(self, request, check):
         check()
+        self.sequence += 1
+        identity = [self.task, self.sequence]
+        start = time.perf_counter()
         if not MODEL.is_file():
             raise FileNotFoundError("Install Qwen with python -m voice.setup")
+        if self.pipe is None and self.process is not None and self.process.is_alive():
+            raise RuntimeError("Previous worker is still stopping")
         if self.process is None or not self.process.is_alive():
             self.close()
             context = multiprocessing.get_context("spawn")
             self.pipe, child = context.Pipe()
-            self.process = context.Process(target=serve, args=(child,), daemon=True)
+            self.process = context.Process(target=serve, args=(child, self.threads), daemon=True)
             self.process.start()
             child.close()
         try:
             check()
-            self.pipe.send_bytes(json.dumps(request, ensure_ascii=False).encode())
+            self.pipe.send_bytes(json.dumps(dict(request, id=identity), ensure_ascii=False).encode())
             deadline = time.monotonic() + 45
             while not self.pipe.poll(0.025):
                 check()
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Local model timed out")
-            result = json.loads(self.pipe.recv_bytes(2048))
+            response = json.loads(self.pipe.recv_bytes(2048))
             check()
+            if not isinstance(response, dict) or response.get("id") != identity:
+                raise ValueError("Stale model response")
+            self.elapsed = time.perf_counter() - start
+            self.compute = response["compute"]
+            result = response["answer"]
             if not isinstance(result, str):
                 raise ValueError("Invalid local model response")
             return result
@@ -110,7 +133,7 @@ class Worker:
             raise RuntimeError("Local model worker exited") from error
         except BaseException:
             # Discard work in progress as well as any buffered reply on cancellation.
-            self.close()
+            self.close(wait=False)
             raise
 
     def choose(self, text, options, check):

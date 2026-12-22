@@ -80,7 +80,7 @@ def display(value):
     return str(value).replace("|", "\\|").replace("\n", " ").replace("\r", "")
 
 
-def report(session, output, replay=None):
+def report(session, output, replay=None, *, title="Jarvis Phase 1 baseline"):
     manifest = read_json(session / "fixtures.json")
     settings = read_json(session / "settings.json")
     scheduled = csv_rows(session / "schedule.csv")
@@ -89,8 +89,9 @@ def report(session, output, replay=None):
     schedule = {trial["trial_id"]: trial for trial in scheduled}
     scored = load_results(session, manifest, settings, schedule)
     write_csv(session / "results.csv", RESULT_FIELDS, [scored[key] for key in schedule if key in scored])
+    verdicts = {}
     lines = [
-        "# Jarvis Phase 1 baseline", "",
+        f"# {title}", "",
         f"Fixture build {manifest['version']}. Camera protocol {FPS} fps. "
         "Durations use camera frame differences. Failed trials use the full fixture timeout "
         "for reaction, first useful action, or completion.", "",
@@ -117,6 +118,7 @@ def report(session, output, replay=None):
                     and row["temperature"] == temperature and row["agent"] == "jarvis"]
             metrics = ("reaction_ms",) if test_id == "react" else ("first_action_ms", "completion_ms")
             verdict = comparison(ref, cand, count, metrics, temperature)
+            verdicts[test_id, temperature] = verdict
             lines.append(f"| {test_id.title()} | {temperature} | {len(ref)}/{count} | {len(cand)}/{count} | {verdict} |")
 
     lines += [
@@ -172,3 +174,4 @@ def report(session, output, replay=None):
             )]
             lines.append("| " + " | ".join(cells) + " |")
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return verdicts

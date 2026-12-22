@@ -1,0 +1,32 @@
+{
+  "build": "",
+  "operator": "",
+  "clean_install": null,
+  "upgrade": null,
+  "rollback": null,
+  "uninstall": null,
+  "network_disconnected": null,
+  "outbound_trace_reviewed": null,
+  "trace_reference": "",
+  "no_remote_inference_or_telemetry": null,
+  "rights_reviewed": null,
+  "license_review_reference": "",
+  "offline_workflow_and_spoken_reply": {
+    "react": null,
+    "launch": null,
+    "dictate": null,
+    "find": null,
+    "transfer": null,
+    "redirect": null
+  },
+  "browser_open": null,
+  "live_audio": null,
+  "duration_s": null,
+  "peak_mib": null,
+  "pages_in_per_sec_p95": null,
+  "audio_dropouts": null,
+  "crashes": null,
+  "dropped_stops": null,
+  "stalls": null,
+  "mixed_log_reference": ""
+}

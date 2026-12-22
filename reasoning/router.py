@@ -1,6 +1,7 @@
 """Ground requests in the local allowlist before offering any choices to Qwen."""
 
 import re
+from collections import OrderedDict
 
 from executor.actions import DOCUMENTS, RECORDS
 from executor.guard import Stopped
@@ -30,8 +31,9 @@ def fixed(text, prepared=()):
 
 
 class Router:
-    def __init__(self, shortcuts=None):
-        self.worker = Worker()
+    def __init__(self, shortcuts=None, threads=2):
+        self.worker = Worker(threads)
+        self.recent = OrderedDict()
         self.shortcuts = shortcuts or {}
         self.source = "rules"
         self.question = ""
@@ -42,8 +44,10 @@ class Router:
         self.choices = tuple(choices)
         return command("clarify")
 
-    def route(self, text, check, *, prepared=(), draft=None, results=()):
+    def route(self, text, check, *, prepared=(), draft=None, results=(), task=None):
         check()
+        self.worker.task = task
+        self.worker.elapsed = self.worker.compute = 0
         self.source = "rules"
         previous = self.choices
         self.choices = ()
@@ -87,7 +91,19 @@ class Router:
                 shorter = self.worker.shorten(draft, check)
                 check()
                 return command("replace", "notepad", before=draft, text=shorter)
-            return self.flexible(text, words, check)
+            # Only reuse the intent of an identical read-only request. Window
+            # identity, focus, ordering and results are always resolved afresh.
+            if text in self.recent:
+                self.source = "session"
+                self.recent.move_to_end(text)
+                return command(*self.recent[text])
+            result = self.flexible(text, words, check)
+            if self.source == "qwen" and result.action in {"open", "search", "find", "document"}:
+                check()
+                self.recent[text] = (result.action, result.target)
+                if len(self.recent) > 8:
+                    self.recent.popitem(last=False)
+            return result
         except Stopped:
             raise
         except (ValueError, OSError, RuntimeError) as error:

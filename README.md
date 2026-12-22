@@ -1,5 +1,43 @@
 # Jarvis
 
+## Phase 6 performance and offline packaging
+
+**Experimental Windows build.** The paired camera comparison has no scored trials. See the [Phase 6 measurements and release decision](benchmark/results/phase6.md) for the hardware, test scope and outstanding checks.
+
+Use Tiny and the installed Windows voice on a memory-constrained PC. Hold F8 to talk. F12 cancels the current task. Press Ctrl+C in the console to exit and flush the optional local timing log.
+
+```powershell
+$py = '.benchmark-work/python/python.exe'
+& $py -m voice --overlay --model tiny --windows-voice --profile
+& $py -m voice.timing
+```
+
+Only the newest waiting turn is retained. A new turn invalidates the old task. Qwen replies must match both the task and request number. Eight recent read-only model interpretations can be reused in the same session. Jarvis still resolves controls and checks focus before acting. Writes, approvals and search ordinals always go through their normal checks.
+
+Qwen defaults to two CPU threads. Use `--threads 3` to compare. `--profile` writes task and stage durations to `.benchmark-work/timings.sqlite3` on exit. `--endurance` also samples memory, paging, audio drops and listener status once per second. Installed copies keep these files in their separate state directory. Neither log stores command text, PCM or screen images.
+
+### Repeat the local checks
+
+Run the commands individually. They use local files, headless Edge and in-memory audio. Leave the other benchmarks closed when measuring performance.
+
+```powershell
+& $py -m unittest -v release.test_phase6 executor.test_catalog
+& $py -m benchmark.rehearse
+& $py -m benchmark.takeover --output .benchmark-work/stops-new.csv
+& $py -m benchmark.profile
+& $py -m voice.verify --output .benchmark-work/interruptions-new.csv
+& $py -m benchmark.load --seconds 1800
+& $py -m voice.timing .benchmark-work/mixed.sqlite3
+```
+
+The rehearsal uses a simulated Notepad editor and explicit test confirmations. The takeover check simulates focus changes and cancellation. A successful run of either does not certify live operation. The [release procedure](release/VALIDATION.md) covers physical F12, WASAPI and the paired trials.
+
+### Build the offline kit
+
+On the prepared Windows checkout, run `& $py -B -m release.build`. The kit appears under `.benchmark-work/offline`. The builder checks the embedded interpreter version, [runtime lock](release/runtime.lock), installed wheel records and model hashes without downloading dependencies. It omits saved settings, drafts, timings and local trial data. Keep the kit private pending [redistribution review](release/NOTICES.md).
+
+Follow [offline installation and rollback](release/OFFLINE.md) with a fresh writable directory. Only install a trusted kit whose manifest digest matches the separately recorded release digest. Use a fresh paired session after any build change.
+
 ## Phase 5 screen awareness and optional voice overlay
 
 Run the voice session with a transcript, a target outline and a separate Stop button. Hold F8 to speak, press F12 to stop the current task or use Ctrl+C in the terminal to exit.

@@ -212,11 +212,12 @@ class Executor:
             node.scroll_into_view_if_needed(timeout=1500)
         self.windows.highlight_browser(task, "catalog", node, name)
         if action == "invoke" and label == "Search":
-            query = page.locator("#query").input_value()
+            query = page.locator("#query").input_value(timeout=500)
             expected = [name for name in RECORDS if query in name or query in RECORDS[name]]
             if not query or not expected:
                 raise Stopped("Expected an approved, nonempty search")
-        self.windows.check(task, "catalog")
+        hwnd = self.windows.check(task, "catalog")
+        self.guard.check(task, hwnd)
         # Resolve and act on the same DOM node. No global keystrokes or pointer input.
         applied = node.evaluate("""(el, [action, value, name, pixels]) => {
             if (!el.isConnected || !document.hasFocus() || el.disabled ||

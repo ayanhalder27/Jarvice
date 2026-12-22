@@ -31,6 +31,7 @@ class CatalogTests(unittest.TestCase):
         windows.guard.thread.is_alive.return_value = True
         self.enterContext(patch("executor.context.win32gui.GetWindowRect", return_value=(0, 0, 1000, 600)))
         self.enterContext(patch("executor.context.dpi", return_value=96))
+        self.enterContext(patch("executor.guard.win32gui.GetForegroundWindow", return_value=1))
         self.screen = windows.screen = Screen(windows)
         self.addCleanup(self.screen.close)
         self.executor = Executor(windows)

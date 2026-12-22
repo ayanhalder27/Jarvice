@@ -3,6 +3,7 @@
 import queue
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 
 import pythoncom
 
@@ -16,26 +17,35 @@ from .speech import Recognizer, Speaker, windows_speech
 
 
 class Session:
-    def __init__(self, audio, size="tiny", windows_voice=False, shortcuts=None, overlay=None):
+    def __init__(self, audio, size="tiny", windows_voice=False, shortcuts=None, overlay=None, threads=2):
         self.audio = audio
+        self.timings = audio.timings
         self.overlay = overlay
         if overlay:
             overlay.status = "Loading speech models"
+            overlay.timings = self.timings
         self.guard = audio.guard
         self.recognizer = Recognizer(size)
         self.speaker = Speaker(windows_voice)
         self.windows = Windows(self.guard, overlay=overlay)
         self.dialogue = Dialogue(self.windows)
-        self.router = Router(shortcuts)
+        self.router = Router(shortcuts, threads)
         self.preview = None
         self.synthesis = ThreadPoolExecutor(max_workers=1, initializer=pythoncom.CoInitialize)
         self.rendering = None
+
+    def render(self, task, reply, queued):
+        self.timings.since(task, "render_queue", queued)
+        start = time.perf_counter()
+        pcm = self.speaker.render(reply)
+        self.timings.since(task, "render", start)
+        return pcm
 
     def speak(self, task, reply):
         # Long replies can take several seconds on the target CPU. Keep at most
         # one neural render in flight and fall back without queuing another.
         if self.speaker.tts and (self.rendering is None or self.rendering.done()):
-            self.rendering = self.synthesis.submit(self.speaker.render, reply)
+            self.rendering = self.synthesis.submit(self.render, task, reply, time.perf_counter())
             deadline = time.monotonic() + 1.5
             while time.monotonic() < deadline:
                 self.guard.check(task)
@@ -46,11 +56,16 @@ class Session:
                 self.audio.enqueue(task, pcm)
                 return
         self.guard.check(task)
-        self.audio.enqueue(task, windows_speech(reply))
+        start = time.perf_counter()
+        pcm = windows_speech(reply)
+        self.timings.since(task, "windows_render", start)
+        self.audio.enqueue(task, pcm)
 
-    def handle(self, task, final, pcm):
+    def handle(self, task, final, pcm, queued=None):
         if not self.audio.active(task):
             return
+        if queued is not None:
+            self.timings.since(task, "turn_queue", queued)
         self.windows.check_sensitive_focus()
         if not pcm:
             self.dialogue.pending = None
@@ -60,7 +75,9 @@ class Session:
         def cancelled():
             return not self.audio.active(task) or (not final and not self.audio.events.empty())
 
+        start = time.perf_counter()
         text = self.recognizer.decode(pcm, cancelled)
+        self.timings.since(task, "recognition" if final else "partial", start)
         self.guard.check(task)
         if self.overlay and text:
             self.overlay.transcript = text
@@ -74,10 +91,18 @@ class Session:
         labels = self.preview[1] if self.preview and self.preview[0] == task else ()
         self.preview = None
         try:
+            start = time.perf_counter()
             request = self.router.route(text, lambda: self.guard.check(task), prepared=labels,
-                                        draft=self.dialogue.draft, results=self.dialogue.results)
+                                        draft=self.dialogue.draft, results=self.dialogue.results, task=task)
+            worker = self.router.worker
+            self.timings.add(task, "routing", time.perf_counter() - start - worker.elapsed)
+            if worker.elapsed:
+                self.timings.add(task, "inference", worker.compute)
+                self.timings.add(task, "worker_overhead", worker.elapsed - worker.compute)
             self.guard.check(task)
+            start = time.perf_counter()
             reply = self.dialogue.respond(task, request, self.router.question)
+            self.timings.since(task, "dispatch_verify", start)
         except (LookupError, TimeoutError, ValueError, OSError, BrowserError, Stopped) as error:
             self.guard.check(task)
             print("Stopped:", error, flush=True)
@@ -87,9 +112,16 @@ class Session:
             print("Jarvis:", reply, flush=True)
             self.speak(task, reply)
 
-    def run(self):
+    def run(self, trial=None, endurance=False):
         try:
-            with self.guard, self.audio.stream() as stream:
+            monitor = nullcontext()
+            if endurance:
+                from benchmark.monitor import monitor_session
+                monitor = monitor_session(self)
+            with self.guard, self.audio.stream() as stream, monitor:
+                if trial:
+                    from .trials import prepare_trial
+                    prepare_trial(self, trial)
                 mode = "Hands-free" if self.audio.hands_free else "Hold F8 while speaking"
                 print(f"Ready. {mode}. F12 stops. Ctrl+C exits.", flush=True)
                 previous = None
@@ -118,6 +150,10 @@ class Session:
         self.router.worker.close()
         self.dialogue.pending = self.dialogue.draft = None
         self.dialogue.results = self.router.choices = ()
+        self.router.recent.clear()
         self.preview = None
         self.windows.close()
         self.synthesis.shutdown(wait=False, cancel_futures=True)
+        if self.overlay:
+            self.overlay.timings = None
+        self.timings.save()

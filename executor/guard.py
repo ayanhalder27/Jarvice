@@ -34,15 +34,18 @@ class Guard:
         self.changed = threading.Event()
         self.ready = threading.Event()
         self.reason = None
+        self.hotkey_ms = None
         self.generation = 0
         self.view_epoch = 0
         self.thread = threading.Thread(target=self._listen, daemon=True)
 
-    def stop(self, reason):
+    def stop(self, reason, key_time=None):
         with self.lock:
             if not self.reason:
                 self.reason = reason
                 self.generation += 1
+                if key_time is not None:
+                    self.hotkey_ms = (ct.windll.kernel32.GetTickCount() - key_time) & 0xffffffff
                 self.changed.set()
 
     def new_utterance(self):
@@ -50,13 +53,15 @@ class Guard:
         with self.lock:
             self.generation += 1
             self.reason = None
+            self.hotkey_ms = None
             self.changed.set()
             return self.generation
 
     def begin(self):
-        self.generation += 1
-        self.check(self.generation)
-        return self.generation
+        with self.lock:
+            self.generation += 1
+            self.check(self.generation)
+            return self.generation
 
     def check(self, task, hwnd=None):
         if self.reason or task != self.generation or not self.thread.is_alive():
@@ -89,7 +94,10 @@ class Guard:
                     if self.talk_key and key[0] == 0x77:  # F8
                         self.talk_key(not (key[2] & 0x80))
                         return 1
-                    self.stop("F12 stop" if key[0] == 0x7B else "Physical keyboard override")
+                    if key[0] == 0x7B:
+                        self.stop("F12 stop", key[3])
+                    else:
+                        self.stop("Physical keyboard override")
             return user.CallNextHookEx(None, code, message, data)
 
         @HOOK
@@ -135,9 +143,13 @@ class Guard:
 
     def __enter__(self):
         self.thread.start()
-        if not self.ready.wait(5):
-            raise Stopped("Input listener startup timed out")
-        self.check(0)
+        try:
+            if not self.ready.wait(5):
+                raise Stopped("Input listener startup timed out")
+            self.check(0)
+        except BaseException:
+            self.__exit__()
+            raise
         return self
 
     def __exit__(self, *args):
