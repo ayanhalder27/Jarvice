@@ -28,7 +28,9 @@ class Stopped(RuntimeError):
 
 
 class Guard:
-    def __init__(self):
+    def __init__(self, talk_key=None):
+        self.talk_key = talk_key
+        self.lock = threading.RLock()
         self.changed = threading.Event()
         self.ready = threading.Event()
         self.reason = None
@@ -36,10 +38,19 @@ class Guard:
         self.thread = threading.Thread(target=self._listen, daemon=True)
 
     def stop(self, reason):
-        if not self.reason:
-            self.reason = reason
+        with self.lock:
+            if not self.reason:
+                self.reason = reason
+                self.generation += 1
+                self.changed.set()
+
+    def new_utterance(self):
+        # Only a new speech turn may resume a stopped voice session.
+        with self.lock:
             self.generation += 1
+            self.reason = None
             self.changed.set()
+            return self.generation
 
     def begin(self):
         self.generation += 1
@@ -74,6 +85,9 @@ class Guard:
                 # KBDLLHOOKSTRUCT: virtual key, scan code, flags.
                 key = ct.cast(data, ct.POINTER(wt.DWORD))
                 if not key[2] & 0x10:
+                    if self.talk_key and key[0] == 0x77:  # F8
+                        self.talk_key(not (key[2] & 0x80))
+                        return 1
                     self.stop("F12 stop" if key[0] == 0x7B else "Physical keyboard override")
             return user.CallNextHookEx(None, code, message, data)
 

@@ -15,8 +15,10 @@ from .guard import Stopped
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "benchmark/data/documents"
-CATALOG = (ROOT / "benchmark/site/index.html").as_uri() + "?fixture=find"
-CLASSES = {"notepad": "Notepad", "explorer": "CabinetWClass", "catalog": "Chrome_WidgetWin_1"}
+SITE = (ROOT / "benchmark/site/index.html").as_uri()
+PAGES = {"catalog": SITE + "?fixture=find", "reaction": SITE + "?fixture=react&seed=1001"}
+CLASSES = {"notepad": "Notepad", "explorer": "CabinetWClass",
+           "catalog": "Chrome_WidgetWin_1", "reaction": "Chrome_WidgetWin_1"}
 
 
 def unique(matches):
@@ -37,7 +39,12 @@ class Windows:
         self.documents = self.folder / (self.tag + "-docs")
         shutil.copytree(FILES, self.documents)
         self.windows = {}
-        self.playwright = self.browser = self.page = None
+        self.playwright = self.browser = None
+        self.pages = {}
+
+    @property
+    def page(self):
+        return self.pages["catalog"]
 
     def matches(self, hwnd, app):
         if not win32gui.IsWindow(hwnd) or win32gui.GetClassName(hwnd) != CLASSES[app]:
@@ -47,7 +54,7 @@ class Windows:
             return title.split(" - ")[0] in (self.documents.name, str(self.documents))
         if app == "notepad":
             return title.split(" - ")[0] in (self.draft.name, self.draft.stem)
-        return title.startswith(self.tag + " - ")
+        return title.startswith(self.tag + "-" + app + " - ")
 
     def locate(self, app):
         found = []
@@ -59,11 +66,14 @@ class Windows:
         win32gui.EnumWindows(visit, None)
         return unique(found)
 
+    def bind(self, app, hwnd):
+        self.windows[app] = hwnd, win32process.GetWindowThreadProcessId(hwnd)[1]
+
     def check(self, task, app, foreground=True):
         hwnd, pid = self.windows[app]
         if not self.matches(hwnd, app) or win32process.GetWindowThreadProcessId(hwnd)[1] != pid:
             raise Stopped("Window or active tab changed")
-        if app == "catalog" and (self.page.is_closed() or self.page.url != CATALOG):
+        if app in PAGES and (self.pages[app].is_closed() or self.pages[app].url != PAGES[app]):
             raise Stopped("Catalog navigation changed")
         self.guard.check(task, hwnd if foreground else None)
         return hwnd
@@ -72,17 +82,20 @@ class Windows:
         if app in self.windows:
             raise ValueError("Window already opened")
         self.guard.check(task)
-        if app == "catalog":
-            self.playwright = sync_playwright().start()
+        if app in PAGES:
+            if not self.playwright:
+                self.playwright = sync_playwright().start()
+            if not self.browser or not self.browser.is_connected():
+                self.guard.check(task)
+                self.browser = self.playwright.chromium.launch(
+                    channel="msedge", headless=False, args=["--disable-background-networking"])
             self.guard.check(task)
-            self.browser = self.playwright.chromium.launch(
-                channel="msedge", headless=False, args=["--disable-background-networking"])
+            page = self.browser.new_page(viewport={"width": 820, "height": 320}, offline=True)
+            self.pages[app] = page
             self.guard.check(task)
-            self.page = self.browser.new_page(viewport={"width": 820, "height": 320}, offline=True)
+            page.goto(PAGES[app])
             self.guard.check(task)
-            self.page.goto(CATALOG)
-            self.guard.check(task)
-            self.page.evaluate("tag => document.title = tag", self.tag)
+            page.evaluate("tag => document.title = tag", self.tag + "-" + app)
         else:
             system = Path(os.environ["SystemRoot"])
             command = ([system / "System32/notepad.exe", self.draft] if app == "notepad"
@@ -90,7 +103,7 @@ class Windows:
             self.guard.check(task)
             subprocess.Popen(command)
         hwnd = self.guard.wait(task, lambda: self.locate(app), 15)
-        self.windows[app] = hwnd, win32process.GetWindowThreadProcessId(hwnd)[1]
+        self.bind(app, hwnd)
         self.check(task, app, foreground=False)
         self.focus(task, app)
         if app == "explorer":
@@ -127,6 +140,35 @@ class Windows:
                         if control.element_info.name in label and control.is_visible()])
         self.check(task, app)
         return found
+
+    def react(self, task):
+        page = self.pages["reaction"]
+        self.check(task, "reaction")
+        if page.locator("#arm").is_disabled():
+            self.check(task, "reaction")
+            page.reload()
+            self.guard.check(task, self.windows["reaction"][0])
+            page.evaluate("tag => document.title = tag", self.tag + "-reaction")
+            hwnd = self.windows["reaction"][0]
+            self.guard.wait(task, lambda: self.matches(hwnd, "reaction"))
+
+        def invoke(button):
+            node = unique(button.element_handles())
+            if node is None or not node.is_visible() or not node.is_enabled():
+                raise Stopped("Reaction control unavailable")
+            self.check(task, "reaction")
+            node.evaluate("""el => {
+                if (!el.isConnected || !document.hasFocus() || el.disabled)
+                    throw Error('Stale reaction control');
+                el.click();
+            }""")
+
+        invoke(page.get_by_role("button", name="Arm target", exact=True))
+        target = page.get_by_role("button", name="Target", exact=True)
+        self.guard.wait(task, target.is_visible)
+        target_id = target.get_attribute("id", timeout=500)
+        invoke(target)
+        self.guard.wait(task, lambda: page.locator("#reaction-status").inner_text() == "Clicked " + target_id)
 
     def close(self):
         if self.playwright:

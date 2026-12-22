@@ -1,5 +1,51 @@
 # Jarvis
 
+## Phase 3 voice control
+
+Run this command from the project root in PowerShell. This checkout has the dependencies and models in `.benchmark-work`.
+
+```powershell
+& '.benchmark-work/python/python.exe' -m voice
+```
+
+Wait for **Ready**, hold **F8** while speaking, then release it. Pressing F8 again interrupts the current reply or action and starts a fresh command. **F12**, physical mouse movement or another key stops the current work. Press F8 to resume. Use **Ctrl+C** in the console to exit. The global F8 shortcut is active only during the voice session.
+
+| Say | Result |
+| --- | --- |
+| “Open Notepad” | Focus the session's scratch editor. |
+| “Type the orange notebook contains three sample receipts” | Preview the transcription. Say “Confirm” in a new turn within 30 seconds to write once into the empty draft. |
+| “Open Explorer” or “Select Harbor Notes in Explorer” | Show the synthetic documents or select a file. |
+| “Find Harbor Inventory” | Search the local catalog and verify the selected ID. |
+| “Change that to Lantern Checklist” | Recheck the catalog window, search again and verify the revised result. |
+| “Copy Orchard Maintenance to Notepad” | Request confirmation, then verify the title in the catalog and the empty draft before writing. |
+| “Click the target” | Arm the local reaction fixture and verify the target ID after clicking. |
+| “Stop” | Cancel the turn and discard pending confirmation. |
+
+Use a fresh session for another draft. Any intervening request or physical override invalidates confirmation. A draft stays open for inspection. The executor has no save, send, or delete command.
+
+The default Windows WASAPI microphone and speaker stream runs at 16 kHz mono. In push-to-talk mode only speech captured while holding F8 goes to recognition. Audio stays in memory. Partial transcripts prepare candidate record names. Only a completed utterance can trigger an action. Append `--hands-free` for continuous Silero speech detection with WebRTC acoustic echo cancellation. Hands-free mode is experimental because speaker volume and room acoustics affect interruption detection.
+
+The default recognizer is whisper.cpp Tiny English. Append `--model base` to switch. Kokoro runs locally via sherpa-onnx. Windows speech handles replies when Kokoro is missing, busy or takes more than 1.5 seconds. Use `--windows-voice` to select it directly.
+
+### Set up another Windows PC
+
+Use 64-bit Python 3.12, Edge and English Windows 11 with an installed English voice. These setup commands download the dependencies and checksum-verified models. The runtime uses local models.
+
+```powershell
+python -m pip install -r voice/requirements.txt
+python -m voice.setup
+python -m voice
+```
+
+### Repeat the speech checks
+
+```powershell
+& '.benchmark-work/python/python.exe' -m voice.compare
+& '.benchmark-work/python/python.exe' -m voice.verify
+```
+
+The [recognition comparison](benchmark/results/voice-recognition.csv) uses one warm-up followed by seven recorded prompts per model with identical vocabulary hints. It scores the final action and exact argument and measures decoding plus parsing. The [interruption replay](benchmark/results/voice-interruptions.csv) mixes a synthesized “Stop” into 20 different points during a Kokoro reply with a 50 ms delayed echo at 15% amplitude. Each trial checks for extra voice turns, rejected stale playback, blocked executor dispatch and recognition of the interruption. The reported cutoff runs from the first stop sample above 1% full scale to the first cancelled output block. This software measurement excludes device buffering, room acoustics and external camera timing.
+
 ## Phase 2 Windows executor
 
 Run an approved JSON workflow or the 20 live acceptance tasks from the project root. This checkout has a portable Python environment with the executor dependencies installed.

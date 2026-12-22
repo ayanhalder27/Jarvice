@@ -10,7 +10,7 @@ RECORDS = {
     "Lantern Stock": "CAT-310",
 }
 DOCUMENTS = {p.stem: p.name for p in FILES.glob("*.txt")}
-APPS = {"notepad", "explorer", "catalog"}
+APPS = {"notepad", "explorer", "catalog", "reaction"}
 
 
 def validate(step):
@@ -21,6 +21,8 @@ def validate(step):
     action, app = step[:2]
     if len(step) == 2:
         if action in ("open", "focus") and app in APPS:
+            return
+        if action == "invoke" and app == "reaction":
             return
     else:
         label = step[2]
@@ -46,7 +48,7 @@ class Executor:
         self.windows = windows
         self.guard = windows.guard
 
-    def run(self, steps):
+    def run(self, steps, task=None):
         opened = set(self.windows.windows)
         for step in steps:
             validate(step)
@@ -57,7 +59,8 @@ class Executor:
                 opened.add(app)
             elif app not in opened:
                 raise ValueError("Open the application before using it")
-        task = self.guard.begin()
+        if task is None:
+            task = self.guard.begin()
         for step in steps:
             self.guard.check(task)
             action, app = step[:2]
@@ -65,6 +68,8 @@ class Executor:
                 self.windows.open(task, app)
             elif action == "focus":
                 self.windows.focus(task, app)
+            elif app == "reaction":
+                self.windows.react(task)
             elif app == "catalog":
                 self.catalog(task, action, step[2])
             elif app == "explorer":

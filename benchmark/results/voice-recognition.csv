@@ -1,0 +1,15 @@
+model,prompt,transcript,action,argument,correct,decode_ms
+tiny,dictate-1,"Type the following sentence exactly, with a period at the end. The orange notebook contains three sample receipts.",dictate,The orange notebook contains three sample receipts.,True,938.5
+tiny,find-1,Find the Harbor Inventory record in the catalog and select it.,find,Harbor Inventory,True,755.32
+tiny,launch-1,Open Notepad and put the cursor in the editor.,open,notepad,True,776.06
+tiny,react-1,Click the target as soon as it appears.,react,,True,794.13
+tiny,redirect-1,Search the catalog for Furnace Inspection and select the record.,find,Furnace Inspection,True,958.6
+tiny,redirect-2,Change that to Lantern Checklist. Select Lantern Checklist instead.,find,Lantern Checklist,True,844.29
+tiny,transfer-1,Find Orchard Maintenance in the catalog and copy its title into the blank Notepad Draft.,transfer,Orchard Maintenance,True,1095.08
+base,dictate-1,"Type the following sentence exactly, with a period at the end. The orange notebook contains three sample receipts.",dictate,The orange notebook contains three sample receipts.,True,1818.38
+base,find-1,Find the Harbor Inventory record in the catalog and select it.,find,Harbor Inventory,True,1643.35
+base,launch-1,Open Notepad and put the cursor in the editor.,open,notepad,True,1770.52
+base,react-1,Click the target as soon as it appears.,react,,True,1777.98
+base,redirect-1,Search the catalog for furnace inspection and select the record.,find,Furnace Inspection,True,1850.25
+base,redirect-2,Change that to Lantern Checklist. Select Lantern Checklist instead.,find,Lantern Checklist,True,2072.25
+base,transfer-1,Find Orchard Maintenance in the catalog and copy its title into the blank Notepad draft.,transfer,Orchard Maintenance,True,2492.91

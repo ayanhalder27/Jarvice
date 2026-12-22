@@ -1,0 +1,100 @@
+"""Dispatch only completed turns. Partial speech can warm up catalog lookups."""
+
+import queue
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pythoncom
+
+from playwright.sync_api import Error as BrowserError
+
+from executor.guard import Stopped
+from executor.windows import Windows
+from .commands import Dialogue, parse, prepare
+from .speech import Recognizer, Speaker, windows_speech
+
+
+class Session:
+    def __init__(self, audio, size="tiny", windows_voice=False):
+        self.audio = audio
+        self.guard = audio.guard
+        self.recognizer = Recognizer(size)
+        self.speaker = Speaker(windows_voice)
+        self.windows = Windows(self.guard)
+        self.dialogue = Dialogue(self.windows)
+        self.preview = None
+        self.synthesis = ThreadPoolExecutor(max_workers=1, initializer=pythoncom.CoInitialize)
+        self.rendering = None
+
+    def speak(self, task, reply):
+        # Long replies can take several seconds on the target CPU. Keep at most
+        # one neural render in flight and fall back without queuing another.
+        if self.speaker.tts and (self.rendering is None or self.rendering.done()):
+            self.rendering = self.synthesis.submit(self.speaker.render, reply)
+            deadline = time.monotonic() + 1.5
+            while time.monotonic() < deadline:
+                self.guard.check(task)
+                try:
+                    pcm = self.rendering.result(timeout=0.02)
+                except TimeoutError:
+                    continue
+                self.audio.enqueue(task, pcm)
+                return
+        self.guard.check(task)
+        self.audio.enqueue(task, windows_speech(reply))
+
+    def handle(self, task, final, pcm):
+        if not self.audio.active(task):
+            return
+        if not pcm:
+            self.dialogue.pending = None
+            print("No speech detected.", flush=True)
+            return
+
+        def cancelled():
+            return not self.audio.active(task) or (not final and not self.audio.events.empty())
+
+        text = self.recognizer.decode(pcm, cancelled)
+        self.guard.check(task)
+        if not final:
+            if text:
+                self.preview = task, prepare(text)
+                print("Partial:", text, flush=True)
+            return
+        print("Heard:", text, flush=True)
+        labels = self.preview[1] if self.preview and self.preview[0] == task else ()
+        self.preview = None
+        intent = parse(text, labels)
+        try:
+            reply = self.dialogue.respond(task, intent)
+        except (LookupError, TimeoutError, ValueError, OSError, BrowserError, Stopped) as error:
+            self.guard.check(task)
+            print("Stopped:", error, flush=True)
+            reply = "I couldn't verify that. Please check the window."
+        if reply:
+            self.guard.check(task)
+            print("Jarvis:", reply, flush=True)
+            self.speak(task, reply)
+
+    def run(self):
+        try:
+            with self.guard, self.audio.stream() as stream:
+                mode = "Hands-free" if self.audio.hands_free else "Hold F8 while speaking"
+                print(f"Ready. {mode}. F12 stops. Ctrl+C exits.", flush=True)
+                previous = None
+                while stream.active and self.guard.thread.is_alive():
+                    if self.guard.reason and self.guard.reason != previous:
+                        print(self.guard.reason, "Press F8 to resume.", flush=True)
+                    previous = self.guard.reason
+                    try:
+                        event = self.audio.events.get(timeout=0.1)
+                    except queue.Empty:
+                        continue
+                    try:
+                        self.handle(*event)
+                    except Stopped:
+                        continue
+                raise RuntimeError("Audio stream or stop listener ended")
+        finally:
+            self.windows.close()
+            self.synthesis.shutdown(wait=False, cancel_futures=True)
