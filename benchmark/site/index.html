@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis benchmark</title>
+<link rel="stylesheet" href="/fixture.css">
+<script defer src="/fixture.js"></script>
+</head>
+<body>
+<main>
+  <h1 id="title">Jarvis benchmark</h1>
+  <section id="reaction" hidden>
+    <button id="arm">Arm target</button>
+    <p id="reaction-status" role="status">Ready</p>
+    <div id="target-area" aria-label="Target area"></div>
+  </section>
+  <section id="catalog" hidden>
+    <form id="search-form" role="search">
+      <label for="query">Search catalog</label>
+      <div class="search-controls">
+        <input id="query" type="search" autocomplete="off">
+        <button>Search</button>
+      </div>
+    </form>
+    <p id="search-status" role="status">Enter a title or record ID.</p>
+    <ul id="results" aria-label="Search results"></ul>
+    <p id="selection" role="status">No record selected.</p>
+  </section>
+  <button id="export">Save fixture events</button>
+</main>
+</body>
+</html>

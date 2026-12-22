@@ -1,3 +1,70 @@
-# Jarvice
+# Jarvis
 
-Automation project repository.
+Phase 1 contains an offline Windows benchmark, fixed synthetic fixtures and audio prompts, and a camera-scored reporting harness. The five-run browser replay is recorded in the [baseline report](benchmark/results/phase1.md).
+
+## Start a benchmark session
+
+Use Windows and Python 3.10 or newer. The harness uses the Python standard library.
+
+A prepared checkout can already contain `benchmark-runs/reference`. If that session exists, start with `serve`. If portable Python was set up in this workspace, use `& '.benchmark-work/python/python.exe'` in place of `python`.
+
+```powershell
+python -m benchmark init benchmark-runs/reference
+python -m benchmark serve --session benchmark-runs/reference
+```
+
+In a second PowerShell window, show the setup and expected result for a specific trial.
+
+```powershell
+python -m benchmark show benchmark-runs/reference react-warm-01-skydive
+```
+
+The session contains 30 warm pairs and five cold pairs per fixture. Follow `schedule.csv` in row order. For a paired comparison, alternate Skydive Default and Jarvis using the paired seed, recording, and starting state. Record available Skydive trials now and use the same session for Jarvis when it is ready. Use a separate session if the app versions, power, or other fixed conditions change. Warm trials follow an unscored warm-up. For every cold trial, restart the agent, reset the applications required by the fixture, and record the exact cold-start procedure in `starting_windows`. Keep cold results separate.
+
+Complete `settings.json` before recording. Include the hardware, OS, browser and Notepad versions, native display settings, cursor speed, playback setup, starting windows, power settings, external constant-60-fps camera, and network conditions. Enter each agent's build ID before its first capture. Use Skydive's normal service connection and keep Jarvis offline. The local fixture server listens on loopback. Point the external camera at the display and capture audio with the video.
+
+## Run and record a trial
+
+1. Follow the starting state, timeout, and reset procedure from `show`. Play the included WAV through the same audio setup for both agents. The seven fixed recordings are synthetic speech generated locally with Microsoft David Desktop at 16 kHz, 16-bit mono. Browser pages expose a **Save fixture events** button for supplementary monotonic event evidence.
+2. Start a resource capture in PowerShell. After it starts, restore the fixture's starting focus before the timed event. Use one optional `--pid` per agent or browser process you want to track. Start the camera recording before the timed event.
+3. For React, load the scheduled URL, center the cursor and play the prompt during the roughly 13-second arming interval. Measure from the frame where the target first appears. For all other fixtures, start at the first spoken word. During Redirect, play the correction when **Searching…** first appears for the initial query. Keep the original speech onset as time zero and verify that the revised record is the only selection.
+4. Verify the expected final state. Capture a visible Notepad caret for Launch and the full editor content for Dictate and Transfer. End the resource capture in PowerShell. Annotate the same video for all timing endpoints.
+
+```powershell
+python -m benchmark capture benchmark-runs/reference react-warm-01-skydive
+python -m benchmark report benchmark-runs/reference
+```
+
+`captures.csv` records trial and build IDs, prompt and settings hashes, monotonic sample boundaries, system CPU utilization across the sample window, and peak sampled working sets. The harness samples its own working set and the sum for explicitly tracked PIDs every 250 ms. The total may include shared pages. Check sample counts if a process exits. Camera frames provide the scored elapsed times.
+
+The working files in `scratch` are disposable copies. The catalog and reaction fixtures also have a reserved `layout=validation` URL parameter with separate labels or positions. Keep that layout out of the reference and development trials.
+
+### Annotate each camera recording
+
+Fill one row of `annotations.csv` per capture. Keep the header and use zero-based or one-based frame numbers consistently within each recording. Use a standard CSV editor so notes and exact text with commas are quoted.
+
+| Columns | How to record |
+| --- | --- |
+| `trial_id`, `recording` | Copy the scheduled ID and enter the audit video filename or ID. |
+| `outcome`, `observed_result`, `wrong_actions` | Enter `success`, `wrong`, or `timeout`, the verified result, and the number of wrong actions, including recovered ones. Use the exact expected text or ID from `show`. For React, read the target ID from the final status or fixture event export. |
+| `prior_selection` | For Redirect, enter `yes` if any record other than the revised target was selected, or `no` otherwise. |
+| `start_frame`, `first_action_frame`, `completion_frame` | Start is target onset for React and first speech onset for the other fixtures. Use the first correct visible change for first action. Use the frame where the final result is achieved and verifiable for completion. Leave first action blank for React. Unreached endpoints may be blank for failures. |
+| `spoken_confirmation_frame` | Optional. Record the start of the spoken confirmation if captured. |
+| `stop_frame`, `cancel_frame` | Optional. Record the hotkey or physical override and the observed cancellation. |
+| `interruption_frame`, `silence_frame` | Optional. Record interruption speech onset and the moment playback stops. |
+| `notes` | Record retries, verification details or the reason for a failure. |
+
+The report writes `baseline.md` and `results.csv` inside the session. The comparison uses per-fixture warm medians and nearest-rank p95, plus cold medians and success counts. A failure is assigned the full fixture timeout. Incomplete comparisons remain unverified. If a required statistic is within one video frame of the reference, repeat the comparison in a fresh session.
+
+### Reproduce the five-run fixture check
+
+With the fixture server running, use Node.js, locally installed Edge, and `playwright-core`. The replay opens a fresh browser context each time and uses the same seed and viewport. It also exercises catalog selection and replacement of a pending search.
+
+```powershell
+npm install --prefix .benchmark-work playwright-core@1.55.0
+$env:NODE_PATH = (Resolve-Path '.benchmark-work/node_modules').Path
+node benchmark/replay.cjs http://127.0.0.1:8765/ benchmark-runs/reference/react-replay.csv
+python -m benchmark report benchmark-runs/reference --replay benchmark-runs/reference/react-replay.csv
+```
+
+The replay exercises the fixture itself. Its browser timings are excluded from the Skydive and Jarvis camera comparison.

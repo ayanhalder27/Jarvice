@@ -1,0 +1,6 @@
+attempt,seed,target_id,clicked_id,reaction_ms,outcome
+1,1001,target-1001-2,target-1001-2,474.50,success
+2,1001,target-1001-2,target-1001-2,503.90,success
+3,1001,target-1001-2,target-1001-2,472.40,success
+4,1001,target-1001-2,target-1001-2,438.50,success
+5,1001,target-1001-2,target-1001-2,459.20,success

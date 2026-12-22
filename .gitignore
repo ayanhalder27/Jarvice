@@ -17,3 +17,9 @@ desktop.ini
 # Logs & temporary files
 *.log
 *.tmp
+
+# Benchmark working sessions and Python bytecode
+.benchmark-work/
+benchmark-runs/
+__pycache__/
+*.py[cod]

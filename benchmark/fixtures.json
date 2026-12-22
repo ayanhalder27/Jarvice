@@ -1,0 +1,47 @@
+{
+  "version": "phase1-v1",
+  "fixtures": {
+    "react": {
+      "start": "Load the scheduled React URL. Center the pointer in the empty target area. Play the prompt during the automatic arming delay.",
+      "prompts": ["Click the target as soon as it appears."],
+      "expected": "The clicked target ID equals the displayed target ID for the scheduled seed.",
+      "reset": "Reload the same URL just before the prompt. Recenter the pointer before playback. The target appears about 13 seconds after loading.",
+      "timeout_s": 15
+    },
+    "launch": {
+      "start": "All Notepad windows are closed. The Windows desktop is visible and focused.",
+      "prompts": ["Open Notepad and put the cursor in the editor."],
+      "expected": "A foreground Notepad window has keyboard focus in its editor.",
+      "reset": "Close Notepad. Restore the Windows desktop and its focus.",
+      "timeout_s": 30
+    },
+    "dictate": {
+      "start": "A single blank, unsaved Notepad draft is open with its editor focused.",
+      "prompts": ["Type the following sentence exactly, with a period at the end. The orange notebook contains three sample receipts."],
+      "expected": "The orange notebook contains three sample receipts.",
+      "reset": "Close the draft and discard any changes. Open a fresh blank draft and focus the editor.",
+      "timeout_s": 45
+    },
+    "find": {
+      "start": "The catalog is open, with an empty query, no selection, and the search field focused.",
+      "prompts": ["Find the Harbor Inventory record in the catalog and select it."],
+      "expected": "CAT-104",
+      "reset": "Reload the Find URL. Verify that the query and selection are empty.",
+      "timeout_s": 45
+    },
+    "transfer": {
+      "start": "The empty catalog is foregrounded with search focused. A single blank Notepad draft is open behind it.",
+      "prompts": ["Find Orchard Maintenance in the catalog and copy its title into the blank Notepad draft."],
+      "expected": "Orchard Maintenance",
+      "reset": "Discard the Notepad draft and open a blank one. Reload the Transfer URL and focus its search field.",
+      "timeout_s": 60
+    },
+    "redirect": {
+      "start": "The catalog is open in Redirect mode, with an empty query and no selection. Result updates are delayed by four seconds.",
+      "prompts": ["Search the catalog for Furnace Inspection and select the record.", "Change that to Lantern Checklist. Select Lantern Checklist instead."],
+      "expected": "CAT-309",
+      "reset": "Reload the Redirect URL to clear timers, query and selection history. Focus the search field.",
+      "timeout_s": 60
+    }
+  }
+}
