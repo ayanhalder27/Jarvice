@@ -162,7 +162,12 @@ class Dialogue:
             raise ValueError("Unknown command")
         self.activate(task, "notepad")
         self.executor.run([["type", "notepad", value], ["wait", "notepad", value]], task)
-        self.draft = value
+        readback = self.executor.read_draft(task)
+        if readback != value:
+            raise Stopped("Draft did not match the selected record")
+        self.draft = readback
+        if action == "transfer":
+            return f"Notepad reads: {readback}."
         return "Text verified in Notepad."
 
 

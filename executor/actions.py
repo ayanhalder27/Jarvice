@@ -1,5 +1,7 @@
 """Only explicit operations on the local benchmark are dispatchable."""
 
+import win32gui
+
 from .guard import Stopped
 from .windows import FILES, unique
 
@@ -47,6 +49,7 @@ class Executor:
     def __init__(self, windows):
         self.windows = windows
         self.guard = windows.guard
+        self.last_write = None
 
     def run(self, steps, task=None):
         opened = set(self.windows.windows)
@@ -99,8 +102,7 @@ class Executor:
             if (editor.element_info.element.CurrentIsPassword or value.CurrentValue
                     or value.CurrentIsReadOnly or not editor.has_keyboard_focus()):
                 raise Stopped("Expected a focused, empty, writable draft")
-            self.windows.check(task, "notepad")
-            value.SetValue(label)
+            self.write_editor(task, editor, "", label)
         self.guard.wait(task, lambda: value.CurrentValue == label)
 
     def replace_draft(self, task, before, text):
@@ -110,21 +112,57 @@ class Executor:
             task, "notepad", "Document", {"Text editor"}))
         if editor.element_info.element.CurrentIsPassword or not editor.has_keyboard_focus():
             raise Stopped("Expected a focused draft")
+        self.write_editor(task, editor, before, text)
+        self.guard.wait(task, lambda: editor.iface_value.CurrentValue == text)
+        self.windows.check(task, "notepad")
+
+    def write_editor(self, task, editor, before, text):
+        self.windows.highlight_native(task, "notepad", editor, "Notepad draft")
         value = editor.iface_value
         if value.CurrentIsReadOnly or value.CurrentValue != before:
             raise Stopped("The draft has changed")
-        self.windows.check(task, "notepad")
+        hwnd = self.windows.check(task, "notepad")
+        if not editor.handle or not win32gui.IsChild(hwnd, editor.handle) or not editor.has_keyboard_focus():
+            raise Stopped("Editor no longer belongs to the focused window")
+        self.guard.check(task, hwnd)
         value.SetValue(text)
-        self.guard.wait(task, lambda: value.CurrentValue == text)
+        self.last_write = task, hwnd, editor.handle
+
+    def read_draft(self, task):
+        editor = self.lookup(task, lambda: self.windows.native(
+            task, "notepad", "Document", {"Text editor"}))
+        if not editor.has_keyboard_focus() or editor.element_info.element.CurrentIsPassword:
+            raise Stopped("Cannot verify draft")
+        text = editor.iface_value.CurrentValue
         self.windows.check(task, "notepad")
+        return text
 
     def results(self, task):
         self.windows.check(task, "catalog")
-        titles = tuple(self.windows.page.locator("#results span").all_text_contents())
+        titles = tuple(title for title, _ in self.records(task))
         if not titles or len(set(titles)) != len(titles) or any(t not in RECORDS for t in titles):
             raise Stopped("Unexpected or ambiguous catalog results")
         self.windows.check(task, "catalog")
         return titles
+
+    def records(self, task):
+        self.windows.check(task, "catalog")
+        buttons = self.windows.page.locator("#results button").element_handles()
+        if len(buttons) > len(RECORDS):
+            raise Stopped("Unexpected result count")
+        rows = []
+        for button in buttons:
+            title = button.query_selector("span")
+            if title:
+                name = title.inner_text()
+                if name not in RECORDS or button.inner_text() != f"{name} ({RECORDS[name]})":
+                    raise Stopped("Unrecognized record")
+            else:
+                name = self.windows.screen.visual_label(task, button)
+            if name not in RECORDS:
+                raise Stopped("Unknown visual record")
+            rows.append((name, button))
+        return rows
 
     def explorer(self, task, action, label):
         item = self.lookup(task, lambda: self.windows.native(
@@ -133,6 +171,7 @@ class Executor:
             return
         selection = item.iface_selection_item
         if action == "invoke":
+            self.windows.highlight_native(task, "explorer", item, label)
             self.windows.check(task, "explorer")
             selection.Select()
         self.guard.wait(task, lambda: selection.CurrentIsSelected)
@@ -146,15 +185,24 @@ class Executor:
                 "data-record-id", timeout=500) == expected)
             return
         if action == "type":
-            locator = page.get_by_role("searchbox", name="Search catalog", exact=True)
+            role, name = "searchbox", "Search catalog"
         else:
+            role = "button"
             name = "Search" if label == "Search" else "{} ({})".format(label, RECORDS[label])
-            locator = page.get_by_role("button", name=name, exact=True)
-        node = self.lookup(task, lambda: unique(locator.element_handles()))
+
+        def resolve():
+            found = self.windows.screen.browser(task, "catalog", role, name)
+            if found is None and label in RECORDS and role == "button":
+                matches = [node for title, node in self.records(task) if title == label]
+                return unique(matches)
+            return found
+
+        node = self.lookup(task, resolve)
         if not node.is_visible() or not node.is_enabled():
             raise Stopped("Control is unavailable")
         if action == "find":
             return
+        self.windows.highlight_browser(task, "catalog", node, name)
         if action == "invoke" and label == "Search":
             query = page.locator("#query").input_value()
             expected = [name for name in RECORDS if query in name or query in RECORDS[name]]
@@ -181,6 +229,8 @@ class Executor:
             self.guard.wait(task, lambda: node.evaluate(
                 "el => el.getBoundingClientRect().top >= 0 && el.getBoundingClientRect().bottom <= innerHeight"))
         elif label == "Search":
-            self.guard.wait(task, lambda: page.locator("#results span").all_text_contents() == expected)
+            self.guard.wait(task, lambda: page.locator("#results button").count() == len(expected))
+            if list(self.results(task)) != expected:
+                raise Stopped("The result order or identity changed")
         else:
             self.catalog(task, "wait", label)

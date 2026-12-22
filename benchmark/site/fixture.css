@@ -44,3 +44,9 @@ label { display: block; margin-bottom: .3rem; }
 #results li { margin-bottom: .4rem; }
 #selection { font-weight: 650; }
 #export { margin-top: 1rem; }
+.moved { display: grid; justify-items: end; }
+.moved #search-form { width: min(460px, 100%); }
+.moved .search-controls { flex-direction: row-reverse; }
+.moved #selection { order: -1; margin-top: 0; }
+.moved #results { margin: 0; }
+#results canvas { display: block; max-width: 100%; }

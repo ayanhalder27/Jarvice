@@ -16,12 +16,15 @@ from .speech import Recognizer, Speaker, windows_speech
 
 
 class Session:
-    def __init__(self, audio, size="tiny", windows_voice=False, shortcuts=None):
+    def __init__(self, audio, size="tiny", windows_voice=False, shortcuts=None, overlay=None):
         self.audio = audio
+        self.overlay = overlay
+        if overlay:
+            overlay.status = "Loading speech models"
         self.guard = audio.guard
         self.recognizer = Recognizer(size)
         self.speaker = Speaker(windows_voice)
-        self.windows = Windows(self.guard)
+        self.windows = Windows(self.guard, overlay=overlay)
         self.dialogue = Dialogue(self.windows)
         self.router = Router(shortcuts)
         self.preview = None
@@ -59,6 +62,9 @@ class Session:
 
         text = self.recognizer.decode(pcm, cancelled)
         self.guard.check(task)
+        if self.overlay and text:
+            self.overlay.transcript = text
+            self.overlay.status = "Working" if final else "Listening"
         if not final:
             if text:
                 self.preview = task, prepare(text)
@@ -88,6 +94,11 @@ class Session:
                 print(f"Ready. {mode}. F12 stops. Ctrl+C exits.", flush=True)
                 previous = None
                 while stream.active and self.guard.thread.is_alive():
+                    if self.overlay:
+                        if self.overlay.exiting.is_set():
+                            return
+                        self.overlay.status = ("Listening" if self.audio.capture is not None
+                                               else "Speaking" if self.audio.reply else mode)
                     if self.guard.reason and self.guard.reason != previous:
                         print(self.guard.reason, "Press F8 to resume.", flush=True)
                     previous = self.guard.reason

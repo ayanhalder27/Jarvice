@@ -35,6 +35,7 @@ class Guard:
         self.ready = threading.Event()
         self.reason = None
         self.generation = 0
+        self.view_epoch = 0
         self.thread = threading.Thread(target=self._listen, daemon=True)
 
     def stop(self, reason):
@@ -104,7 +105,9 @@ class Guard:
             return user.CallNextHookEx(None, code, message, data)
 
         @EVENT
-        def changed(*args):
+        def changed(hook, event, hwnd, obj, child, thread, timestamp):
+            if event in {3, 0x8005}:  # Foreground window or focused control
+                self.view_epoch += 1
             self.changed.set()
 
         msg = wt.MSG()

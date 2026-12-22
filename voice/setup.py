@@ -12,6 +12,9 @@ from . import MODELS
 WHISPER = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/"
 SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 FILES = {
+    "eng.traineddata": (
+        "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/",
+        "7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2"),
     "Qwen3-1.7B-Q4_K_M.gguf": (
         "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/",
         "b139949c5bd74937ad8ed8c8cf3d9ffb1e99c866c823204dc42c0d91fa181897"),

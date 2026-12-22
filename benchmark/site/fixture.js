@@ -89,6 +89,10 @@ function setupCatalog() {
   const status = byId("search-status");
   const selection = byId("selection");
   let pending;
+  const moved = params.get("layout") === "moved";
+  const visual = params.get("labels") === "visual";
+  const delay = params.get("delay") === "yes" ? 750 : 0;
+  byId("catalog").classList.toggle("moved", moved);
   byId("catalog").hidden = false;
   byId("title").textContent = "Local catalog";
   query.value = "";
@@ -115,9 +119,23 @@ function setupCatalog() {
         const item = document.createElement("li");
         const button = document.createElement("button");
         button.type = "button";
-        const titleLabel = document.createElement("span");
-        titleLabel.textContent = title;
-        button.append(titleLabel, " (" + id + ")");
+        if (visual) {
+          // Simulate a control that exposes no text or accessible name.
+          const canvas = document.createElement("canvas");
+          canvas.width = 324;
+          canvas.height = 44;
+          const context = canvas.getContext("2d");
+          context.fillStyle = "white";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.font = "22px Arial";
+          context.fillStyle = "#152133";
+          context.fillText(title, 10, 30);
+          button.append(canvas);
+        } else {
+          const titleLabel = document.createElement("span");
+          titleLabel.textContent = title;
+          button.append(titleLabel, " (" + id + ")");
+        }
         button.addEventListener("click", () => {
           selection.textContent = "Selected " + id + " — " + title;
           selection.dataset.recordId = id;
@@ -128,7 +146,7 @@ function setupCatalog() {
       }
       status.textContent = matches.length === 1 ? "1 result" : matches.length + " results";
       log("search_results", {query: term, record_ids: matches.map(([id]) => id)});
-    }, fixture === "redirect" ? 4000 : 0);
+    }, fixture === "redirect" ? 4000 : delay);
   }
 
   byId("search-form").addEventListener("submit", (event) => {
@@ -150,7 +168,11 @@ byId("export").addEventListener("click", () => {
 if (fixture === "react" && /^\d+$/.test(seedText) && seed <= 0xffffffff) {
   setupReaction();
 } else if (["find", "transfer", "redirect"].includes(fixture)) {
-  setupCatalog();
+  if (params.get("delay") === "yes") {
+    setTimeout(setupCatalog, 650);
+  } else {
+    setupCatalog();
+  }
 } else {
   byId("title").textContent = "Invalid fixture or seed";
 }

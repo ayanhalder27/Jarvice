@@ -14,6 +14,7 @@ from pywinauto.uia_defines import IUIA
 from comtypes import COMError
 
 from .guard import Stopped
+from .context import Screen
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / "benchmark/data/documents"
@@ -30,8 +31,12 @@ def unique(matches):
 
 
 class Windows:
-    def __init__(self, guard):
+    def __init__(self, guard, overlay=None, scale=None):
         self.guard = guard
+        self.overlay = overlay
+        self.scale = scale
+        self.urls = PAGES.copy()
+        self.screen = Screen(self)
         self.desktop = Desktop(backend="uia")
         self.tag = "Jarvis-" + uuid.uuid4().hex[:12]
         self.folder = ROOT / ".benchmark-work" / self.tag
@@ -84,7 +89,7 @@ class Windows:
         hwnd, pid = self.windows[app]
         if not self.matches(hwnd, app) or win32process.GetWindowThreadProcessId(hwnd)[1] != pid:
             raise Stopped("Window or active tab changed")
-        if app in PAGES and (self.pages[app].is_closed() or self.pages[app].url != PAGES[app]):
+        if app in PAGES and (self.pages[app].is_closed() or self.pages[app].url != self.urls[app]):
             raise Stopped("Catalog navigation changed")
         self.check_sensitive_focus()
         self.guard.check(task, hwnd if foreground else None)
@@ -100,13 +105,16 @@ class Windows:
                 self.playwright = sync_playwright().start()
             if not self.browser or not self.browser.is_connected():
                 self.guard.check(task)
-                self.browser = self.playwright.chromium.launch(
-                    channel="msedge", headless=False, args=["--disable-background-networking"])
+                args = ["--disable-background-networking", "--window-size=1000,760"]
+                if self.scale is not None:
+                    args.append(f"--force-device-scale-factor={self.scale}")
+                self.browser = self.playwright.chromium.launch(channel="msedge", headless=False, args=args)
             self.guard.check(task)
-            page = self.browser.new_page(viewport={"width": 820, "height": 320}, offline=True)
+            page = self.browser.new_page(no_viewport=True, offline=True)
             self.pages[app] = page
+            page.on("framenavigated", lambda _: self.screen.invalidate())
             self.guard.check(task)
-            page.goto(PAGES[app])
+            page.goto(self.urls[app])
             self.guard.check(task)
             page.evaluate("tag => document.title = tag", self.tag + "-" + app)
         else:
@@ -146,13 +154,62 @@ class Windows:
             self.guard.wait(task, editor.has_keyboard_focus)
 
     def native(self, task, app, role, label):
-        hwnd = self.check(task, app)
-        window = self.desktop.window(handle=hwnd).wrapper_object()
-        controls = window.descendants(control_type=role)
-        found = unique([control for control in controls
-                        if control.element_info.name in label and control.is_visible()])
+        found = self.screen.native(task, app, role, label)
         self.check(task, app)
         return found
+
+    def highlight_native(self, task, app, control, label):
+        if self.overlay:
+            hwnd = self.check(task, app)
+            box = control.rectangle()
+            self.overlay.highlight(task, hwnd, (box.left, box.top, box.right, box.bottom), label)
+
+    def highlight_browser(self, task, app, node, label):
+        if not self.overlay:
+            return
+        hwnd = self.check(task, app)
+        # Edge's render child starts below the toolbar. DOM bounds are in CSS pixels.
+        render = []
+
+        def collect(child, unused):
+            if (win32gui.GetClassName(child) == "Chrome_RenderWidgetHostHWND"
+                    and win32gui.IsWindowVisible(child)):
+                render.append(child)
+
+        win32gui.EnumChildWindows(hwnd, collect, None)
+        if len(render) != 1:
+            return
+        x, y = win32gui.ClientToScreen(render[0], (0, 0))
+        left, top, right, bottom, scale = node.evaluate("""el => {
+            const r = el.getBoundingClientRect();
+            return [Math.max(0,r.left), Math.max(0,r.top), Math.min(innerWidth,r.right),
+                    Math.min(innerHeight,r.bottom), devicePixelRatio];
+        }""")
+        if right > left and bottom > top:
+            rect = (x + round(left * scale), y + round(top * scale),
+                    x + round(right * scale), y + round(bottom * scale))
+            self.overlay.highlight(task, hwnd, rect, label)
+
+    def reset_catalog(self, task, moved=False, delayed=False, visual=False):
+        url = PAGES["catalog"]
+        if moved:
+            url += "&layout=moved"
+        if delayed:
+            url += "&delay=yes"
+        if visual:
+            url += "&labels=visual"
+        if "catalog" not in self.windows:
+            self.urls["catalog"] = url
+            self.open(task, "catalog")
+            return
+        self.focus(task, "catalog")
+        hwnd = self.check(task, "catalog")
+        self.urls["catalog"] = url
+        self.page.goto(url)
+        self.guard.check(task, hwnd)
+        self.page.evaluate("tag => document.title = tag", self.tag + "-catalog")
+        self.guard.wait(task, lambda: self.matches(hwnd, "catalog") and self.page.locator("#query").is_visible())
+        self.check(task, "catalog")
 
     def react(self, task):
         page = self.pages["reaction"]
@@ -184,6 +241,7 @@ class Windows:
         self.guard.wait(task, lambda: page.locator("#reaction-status").inner_text() == "Clicked " + target_id)
 
     def close(self):
+        self.screen.close()
         if self.playwright:
             try:
                 if self.browser:

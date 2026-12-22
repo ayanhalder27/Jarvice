@@ -1,5 +1,19 @@
 # Jarvis
 
+## Optional voice overlay
+
+Run the voice session with a transcript, a target outline and a separate Stop button. Hold F8 to speak, press F12 to stop the current task or use Ctrl+C in the terminal to exit.
+
+```powershell
+& '.benchmark-work/python/python.exe' -m voice --overlay
+```
+
+The panel displays recognized speech. Windows must support capture exclusion for the overlay to start. Omit `--overlay` for the console-only session.
+
+The offline catalog uses browser controls first. For unnamed result buttons it reads a cropped label with local Tesseract and checks that the page and pixels stayed stable. Run `python -m voice.setup` after installing the voice requirements to fetch the English OCR model along with the voice models.
+
+Run `python -m unittest -v executor.test_catalog` for offline Edge checks covering cache invalidation, moved and delayed controls, visual labels and a changing canvas. These tests simulate Windows focus and do not require desktop input.
+
 ## Phase 4 local reasoning
 
 Start the voice session from PowerShell and hold **F8** to speak. Release it to submit a command. **F12** or physical input cancels active work, including local inference.
